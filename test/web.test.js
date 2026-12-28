@@ -147,6 +147,16 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   await admin(`/people/${kofi}/signout`, {}); assert.equal((await again('/community')).to, '/community/login');
   await guest('/community/login', { phone: '0244000077' }); assert.match(sent.at(-1).body, /personal link/);
   for (const p of ['/', `/people/${kofi}`, '/services', '/services/1', '/followups', '/messages', '/messages/1', '/messages/new?event=1', '/events', '/events/1', '/settings', '/poster', '/people/import', '/people.csv', '/people/new', '/settings/roles', '/settings/roles/1', '/groups', '/groups/new', cell, meet, '/groups/teachings/new', '/groups/teachings/1', '/messages/new?audience=heads']) assert.equal((await admin(p)).status, 200, p);
+  // Check-in at an event, with an address given on a first visit.
+  const party = { title: 'Concert', starts: '2026-11-05T19:00', place: '', details: '', checkin: '1', minutes: '120' }, night = SUN + 4 * 864e5 + 10 * 36e5, late = client();
+  const ev = (await admin('/events/new', party)).to;
+  c.t = night - 2 * 36e5; assert.match((await late('/checkin')).body, /isn’t open/);
+  c.t = night; assert.match((await late('/checkin', { phone: '0244000088', name: 'Esi', address: 'Kerkstraat 1, 1000 Brussel' })).body, /You’re checked in[^]*Concert/);
+  assert.equal((await db.get(`SELECT address FROM people WHERE phone='+233244000088'`)).address, 'Kerkstraat 1, 1000 Brussel');
+  assert.match((await admin('/people.csv')).body, /Kerkstraat 1/); assert.match((await admin(ev)).body, /Attendance/);
+  await admin(ev, { ...party, checkin: '' }); assert.match((await late('/checkin')).body, /isn’t open/);
+  await admin(`${ev}/delete`, {}); assert.equal((await db.get(`SELECT count(*) AS n FROM attendance a JOIN services s ON s.id=a.service_id WHERE s.name='Concert'`)).n, 1);
+  c.t = SUN;
   await admin(`/people/${kofi}/delete`, {});
   assert.deepEqual(await db.get('SELECT count(*) AS n, max(payer) AS payer, max(iban) AS iban FROM gifts WHERE cents IN (102050,1000)'), { n: 2, payer: '', iban: '' });
   assert.equal((await guest(`/webhooks/tick/${secret}`, {})).status, 202);

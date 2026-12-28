@@ -18,6 +18,7 @@ const core = makeCore(db, {
   // Tells netlify/functions/tick.mjs when to wake this server next.
   onNextDue: (due) => getStore('schedule').setJSON('next', { due }),
 });
+await core.startSundays();
 const background = (work) => getContext().waitUntil(work.catch((e) => console.error('Background work failed:', e)));
 makeApp(db, core, { background }).listen(process.env.PORT);
 

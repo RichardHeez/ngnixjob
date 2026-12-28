@@ -38,8 +38,8 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
       VALUES(?,?,?,(SELECT g.leader_id FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.person_id=? AND g.leader_id IS NOT NULL ORDER BY g.kind='cell' DESC, g.id LIMIT 1),?)`, person.id, kind, reason, person.id, now());
   }
 
-  const addPerson = (p) => db.get('INSERT INTO people(name,phone,email,status,consent,notes,token,created_at) VALUES(?,?,?,?,?,?,?,?) RETURNING *',
-    p.name, p.phone || null, p.email || null, p.status || 'visitor', p.consent ? 1 : 0, p.notes || '', token(), now());
+  const addPerson = (p) => db.get('INSERT INTO people(name,phone,email,address,status,consent,notes,token,created_at) VALUES(?,?,?,?,?,?,?,?,?) RETURNING *',
+    p.name, p.phone || null, p.email || null, p.address || '', p.status || 'visitor', p.consent ? 1 : 0, p.notes || '', token(), now());
 
   /** Adds many people at once. Returns the rows left out because that person is already saved. */
   async function importPeople(rows, consent) {
@@ -49,9 +49,9 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
       const same = (p) => `${p.name}|${p.email}`.toLowerCase();
       for (const p of await db.all('SELECT name,email FROM people WHERE phone IS NULL')) seen.add(same(p));
       const fresh = list.filter((p) => p.phone || (!seen.has(same(p)) && seen.add(same(p)))), json = JSON.stringify(fresh);
-      const added = await db.all(`INSERT INTO people(name,phone,email,status,notes,consent,token,created_at)
-        SELECT x.name, x.phone, x.email, x.status, x.notes, ?::int, x.token, ?::bigint
-        FROM json_to_recordset(?::json) AS x(name text, phone text, email text, status text, notes text, token text)
+      const added = await db.all(`INSERT INTO people(name,phone,email,address,status,notes,consent,token,created_at)
+        SELECT x.name, x.phone, x.email, x.address, x.status, x.notes, ?::int, x.token, ?::bigint
+        FROM json_to_recordset(?::json) AS x(name text, phone text, email text, address text, status text, notes text, token text)
         ON CONFLICT DO NOTHING RETURNING token`, consent ? 1 : 0, now(), json);
       for (const [key, table, link] of [['groups', 'groups', 'group_members(group_id,person_id)'], ['roles', 'church_roles', 'person_roles(role_id,person_id)']]) {
         const pairs = JSON.stringify(fresh.flatMap((p) => p[key].map((name) => ({ name, token: p.token }))));
@@ -66,7 +66,7 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
   }
 
   /** Records attendance. Returns {result: 'ok'|'again'|'unknown'|'closed', person, service}. */
-  function checkIn({ person, phone, name, consent, guests = 0, method }) {
+  function checkIn({ person, phone, name, address, consent, guests = 0, method }) {
     return db.tx(async () => {
       const service = await currentService();
       if (!service) return { result: 'closed' };
@@ -78,7 +78,7 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
       }
       if (!person) {
         if (!name) return { result: 'unknown', service };
-        person = await addPerson({ name, phone, consent });
+        person = await addPerson({ name, phone, address, consent });
         first = 1;
       }
       const added = await db.run('INSERT INTO attendance VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING', service.id, person.id, guests, first, method, now());
@@ -95,7 +95,7 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
   }
 
   /** Checks someone in to a group meeting. Returns the same shape as checkIn. */
-  function joinMeeting(meeting, { person, phone, name, consent }) {
+  function joinMeeting(meeting, { person, phone, name, address, consent }) {
     return db.tx(async () => {
       if (!person) {
         await db.run('SELECT pg_advisory_xact_lock(hashtext(?))', phone);
@@ -103,7 +103,7 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
       }
       if (!person) {
         if (!name) return { result: 'unknown' };
-        person = await addPerson({ name, phone, consent });
+        person = await addPerson({ name, phone, address, consent });
         // New to the church: they join this group, so its head follows them up.
         await db.run('INSERT INTO group_members VALUES(?,?)', meeting.group_id, person.id);
         await addFollowup(person, 'first_time', `First visit: ${meeting.name}`);
@@ -133,6 +133,13 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
       }
     }
   }
+
+  /** Check-in is open all day every Sunday until the church sets its own times. Added once, so it can be removed. */
+  const startSundays = () => db.tx(async () => {
+    if (!await db.run(`INSERT INTO settings VALUES('sundays_added','1') ON CONFLICT DO NOTHING`)) return;
+    if (!await db.get('SELECT 1 FROM schedules WHERE weekday=0')) await db.run(`INSERT INTO schedules(name,weekday,time,minutes) VALUES('Sunday service',0,'08:00',840)`);
+    await planServices();
+  });
 
   /**
    * After a service ends, flag anyone whose last attendance is N service-weeks back.
@@ -201,5 +208,5 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
     return running;
   }
 
-  return { db, currentService, checkIn, joinMeeting, queue, addPerson, importPeople, optOut, planServices, tick, now, baseUrl, senders };
+  return { db, currentService, checkIn, joinMeeting, queue, addPerson, importPeople, optOut, planServices, startSundays, tick, now, baseUrl, senders };
 }

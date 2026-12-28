@@ -60,4 +60,6 @@ test('every spreadsheet version and contact file becomes the same list', () => {
   const g = guessPeople(['Voornaam', 'Achternaam', 'GSM-nummer', 'E-mail', 'Celgroep']);
   assert.deepEqual([g.first, g.last, g.phone, g.email, g.groups, g.name], [0, 1, 2, 3, 4, -1]);
   assert.equal(guessPeople(['Nom', 'Téléphone']).name, 0);
+  const a = guessPeople(['Naam', 'E-mailadres', 'Adres', 'Postcode', 'Gemeente']); assert.deepEqual([a.email, a.address, a.postcode, a.city], [1, 2, 3, 4]);
+  assert.deepEqual([guessPeople(['Adresse e-mail', 'Adresse']).email, guessPeople(['Adresse e-mail', 'Adresse']).address], [0, 1]);
 });

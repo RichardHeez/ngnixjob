@@ -59,3 +59,12 @@ test('failed sends are recorded, never repeated on their own', async (t) => {
   assert.equal(n, 1); assert.deepEqual(await db.get('SELECT status,error FROM messages'), { status: 'failed', error: 'No credit' });
 });
 
+test('check-in opens every Sunday without any setup, and is added only once', async (t) => {
+  const { c, db, core } = await setup(t);
+  c.t = SUN - 2 * DAY; await core.startSundays();
+  c.t = SUN; assert.equal((await core.currentService()).name, 'Sunday service');
+  c.t = SUN - DAY; assert.equal(await core.currentService(), undefined);
+  for (let w = 1; w < 4; w++) { c.t = SUN + (w - 1) * 7 * DAY + 14 * 36e5; await core.tick(); c.t = SUN + w * 7 * DAY; assert.ok(await core.currentService()); }
+  await db.run('DELETE FROM schedules'); await core.startSundays();
+  assert.equal((await db.get('SELECT count(*) AS n FROM schedules')).n, 0);
+});
