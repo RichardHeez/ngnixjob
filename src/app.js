@@ -3,7 +3,8 @@ import QRCode from 'qrcode';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
 import { token } from './db.js';
-import { h, raw, sha, hashPassword, checkPassword, normalPhone, parseLocal, localMs, fmt, parseCsv, csvCell } from './lib.js';
+import { h, raw, sha, hashPassword, checkPassword, parseLocal, localMs, fmt, parseCsv, csvCell } from './lib.js';
+import { COUNTRIES, isCountry, countryName, normalPhone, phoneCountry, zonesOf } from './countries.js';
 import { APP, adminPage, publicPage, field, input, select, check, table, attendanceChart } from './views.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -53,7 +54,10 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
   };
   const text = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const int = (v, lo, hi, d = lo) => { const n = Number.parseInt(v, 10); return Number.isNaN(n) ? d : Math.min(hi, Math.max(lo, n)); };
-  const phoneOf = (req, v = req.body.phone) => normalPhone(v, req.s.country_code);
+  const phoneOf = (req, v = req.body.phone) => normalPhone(v, chosen(req));
+  const chosen = (req) => (isCountry(req.body.country) ? req.body.country : req.s.country);
+  const countryField = (label, value, hint) => field(label, select('country', COUNTRIES, value, 'autocomplete="off"'), hint);
+  const phoneFields = (country, label, value, attrs) => [countryField('Country of phone number', country), field(label, input('phone', value, `type="tel" inputmode="tel" ${attrs}`))];
   const emailOf = (v) => { const e = text(v); return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(e) ? e : null; };
   class Bad extends Error {}
   const need = (v, msg) => { if (v == null || v === '' || v === false) throw new Bad(msg); return v; };
@@ -82,7 +86,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
     if (db.get('SELECT 1 FROM users')) return res.redirect(303, '/login');
     pub(req, res, 'Set up', h`<h1>Set up F8Manage</h1><form method="post">
       ${field('Setup code', input('code', '', 'required autocomplete="off"'), 'Shown in the server log when the app starts.')}
-      ${field('Church name', input('church', '', 'required'))}${field('Your name', input('name', '', 'required autocomplete="name"'))}
+      ${field('Church name', input('church', '', 'required'))}${countryField('Country', req.s.country, 'Sets the usual phone code and time zone.')}${field('Your name', input('name', '', 'required autocomplete="name"'))}
       ${field('Email', input('email', '', 'type="email" required autocomplete="username"'))}
       ${field('Password', input('password', '', 'type="password" minlength="10" required autocomplete="new-password"'), 'At least 10 characters.')}
       <button>Create admin account</button></form>`);
@@ -92,8 +96,12 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
     need(setupCode && text(req.body.code) === setupCode, 'That setup code is not right. Check the server log.');
     const id = saveUser(req.body, 'admin');
     db.set('church_name', need(text(req.body.church, 80), 'Enter your church name.'));
-    login(res, id); go(res, '/settings', 'Welcome! Check your country code, time zone and weekly services.');
+    const country = chosen(req);
+    db.set('country', country); db.set('timezone', zoneFor(country, req.s.timezone));
+    login(res, id); go(res, '/settings', 'Welcome! Check your time zone and add your weekly services.');
   });
+  /** Keep the time zone if it belongs to the country, otherwise move to one that does. */
+  const zoneFor = (country, zone) => { const z = zonesOf(country); return !z.length || z.includes(zone) ? zone : z[0]; };
   function saveUser(b, role) {
     const pw = typeof b.password === 'string' ? b.password : '';
     need(pw.length >= 10 && pw.length <= 200, 'Use a password of at least 10 characters.');
@@ -129,8 +137,8 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
     const n = db.get('SELECT * FROM services WHERE cancelled=0 AND starts_at>? ORDER BY starts_at LIMIT 1', now());
     pub(req, res, 'Check-in closed', h`<h1>Check-in isn’t open</h1><p>${n ? h`${n.name} is on ${when(req, n.starts_at)}. Check-in opens an hour before.` : 'Please ask an usher for help.'}</p>`);
   };
-  const phoneForm = (kiosk, error, phone = '') => h`<h1>Check in</h1>${error && h`<p class="error" role="alert">${error}</p>`}<form method="post" action="/checkin">
-    ${field('Your phone number', input('phone', phone, `type="tel" inputmode="tel" required autofocus autocomplete="${kiosk ? 'off' : 'tel'}"`))}
+  const phoneForm = (kiosk, country, error, phone = '') => h`<h1>Check in</h1>${error && h`<p class="error" role="alert">${error}</p>`}<form method="post" action="/checkin">
+    ${phoneFields(country, 'Your phone number', phone, `required autofocus autocomplete="${kiosk ? 'off' : 'tel'}"`)}
     ${kiosk && [h`<input type="hidden" name="kiosk" value="1">`, field('People with you who have no phone', input('guests', '0', 'type="number" min="0" max="20" inputmode="numeric"'))]}
     <button>Check in</button></form>`;
   const newForm = (kiosk, phone, guests) => h`<h1>Welcome! Is this your first time?</h1><p>We don’t have ${phone} yet. Tell us your name and you’re in.</p><form method="post" action="/checkin">
@@ -148,14 +156,14 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
     // A returning phone checks itself in as soon as the page opens.
     if (p) return pub(req, res, 'Check in', h`<h1>Hello ${p.name.split(' ')[0]}</h1><form method="post" action="/checkin" data-auto><input type="hidden" name="remembered" value="1"><button>Check in</button></form>
       <form method="post" action="/checkin/forget"><button class="link">Not you? Use another number</button></form>`);
-    pub(req, res, 'Check in', phoneForm(kiosk));
+    pub(req, res, 'Check in', phoneForm(kiosk, req.s.country));
   });
   // A whole congregation can share one Wi-Fi address, so this limit is generous.
   app.post('/checkin', limit(1500, 10), (req, res) => {
     const kiosk = req.body.kiosk === '1', guests = int(req.body.guests, 0, 20);
     const person = req.body.remembered === '1' && known(req);
     const phone = person ? null : phoneOf(req);
-    if (!person && !phone) return pub(req, res, 'Check in', phoneForm(kiosk, 'That doesn’t look like a phone number.', text(req.body.phone, 30)));
+    if (!person && !phone) return pub(req, res, 'Check in', phoneForm(kiosk, chosen(req), 'That doesn’t look like a phone number. Check the country too.', text(req.body.phone, 30)));
     const r = core.checkIn({ person: person || undefined, phone, name: text(req.body.name, 80), consent: req.body.consent === '1', guests, method: kiosk ? 'tablet' : 'qr' });
     if (r.result === 'closed') return closed(req, res);
     if (r.result === 'unknown') return pub(req, res, 'Welcome', newForm(kiosk, phone, guests));
@@ -247,7 +255,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
     res.attachment('people.csv').type('text/csv').send([['name', 'phone', 'email', 'status', 'group', 'messages', 'notes'], ...rows.map((p) => [p.name, p.phone, p.email, p.status, p.grp, p.consent ? 'yes' : 'no', p.notes])].map((r) => r.map(csvCell).join(',')).join('\r\n'));
   });
   app.get('/people/import', admin, (req, res) => page(req, res, 'Import', h`<h1>Import people</h1><p>Use a CSV file with a heading row: <b>name</b>, <b>phone</b>, and optionally <b>email</b>, <b>status</b>, <b>group</b>. Phone numbers already saved are skipped.</p>
-    <form method="post" class="narrow">${field('CSV file', h`<input type="file" accept=".csv,text/csv" data-into="csv">`)}${field('Or paste it here', h`<textarea name="csv" id="csv" rows="8" required></textarea>`)}
+    <form method="post" class="narrow">${field('CSV file', h`<input type="file" accept=".csv,text/csv" data-into="csv">`)}${field('Or paste it here', h`<textarea name="csv" id="csv" rows="8" required></textarea>`)}${countryField('Country of the phone numbers', req.s.country, 'Numbers that start with + or 00 keep their own country.')}
     ${check('consent', false, 'Everyone on this list has agreed to receive messages from the church')}<button>Import</button></form>`));
   app.post('/people/import', admin, (req, res) => {
     const [head, ...rows] = parseCsv(String(req.body.csv ?? ''));
@@ -264,7 +272,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
     }));
     go(res, '/people', `${added} added.${skipped.length ? ` ${skipped.length} skipped (already saved, or missing a name or a valid phone or email): rows ${skipped.slice(0, 15).join(', ')}${skipped.length > 15 ? '…' : ''}.` : ''}`);
   });
-  const personForm = (p) => h`<form method="post" class="narrow">${field('Full name', input('name', p.name, 'required maxlength="80"'))}${field('Phone', input('phone', p.phone ?? '', 'type="tel"'))}
+  const personForm = (p, country) => h`<form method="post" class="narrow">${field('Full name', input('name', p.name, 'required maxlength="80"'))}${phoneFields(phoneCountry(p.phone) ?? country, 'Phone', p.phone ?? '', '')}
     ${field('Email', input('email', p.email ?? '', 'type="email"'))}${field('Status', select('status', STATUSES, p.status))}${field('Group', select('group_id', groupOpts(), p.group_id))}
     ${field('Notes', h`<textarea name="notes" rows="3">${p.notes}</textarea>`)}${check('consent', p.consent, 'Agreed to receive messages')}<button>Save</button></form>`;
   const readPerson = (req) => {
@@ -274,14 +282,14 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
     const g = db.get('SELECT id FROM groups WHERE id=?', int(b.group_id, 0, 1e9));
     return { name: need(text(b.name, 80), 'Enter a name.'), phone, email, status: STATUSES.some(([x]) => x === b.status) ? b.status : 'visitor', group_id: g?.id ?? null, consent: b.consent === '1' ? 1 : 0, notes: text(b.notes, 2000) };
   };
-  app.get('/people/new', admin, (req, res) => page(req, res, 'Add person', h`<h1>Add person</h1>${personForm({ name: '', status: 'visitor', notes: '' })}`));
+  app.get('/people/new', admin, (req, res) => page(req, res, 'Add person', h`<h1>Add person</h1>${personForm({ name: '', status: 'visitor', notes: '' }, req.s.country)}`));
   app.post('/people/new', admin, (req, res) => go(res, `/people/${core.addPerson(readPerson(req)).id}`, 'Saved.'));
   const one = (tbl) => (req, res, next) => { req.row = db.get(`SELECT * FROM ${tbl} WHERE id=?`, int(req.params.id, 0, 1e9)); req.row ? next() : res.status(404).send('Not found.'); };
   app.get('/people/:id', admin, one('people'), (req, res) => {
     const p = req.row;
     const seen = db.all('SELECT v.name, v.starts_at, a.guests FROM attendance a JOIN services v ON v.id=a.service_id WHERE a.person_id=? ORDER BY v.starts_at DESC LIMIT 12', p.id);
     const msgs = db.all('SELECT * FROM messages WHERE person_id=? ORDER BY id DESC LIMIT 10', p.id);
-    page(req, res, p.name, h`<h1>${p.name}</h1><div class="cols"><section><h2>Details</h2>${personForm(p)}
+    page(req, res, p.name, h`<h1>${p.name}</h1><div class="cols"><section><h2>Details</h2>${personForm(p, req.s.country)}
       <form method="post" action="/people/${p.id}/delete" data-confirm="Delete ${p.name} and all their history? This can’t be undone."><button class="link danger">Delete person</button></form></section>
       <div><section><h2>Attendance</h2>${table(['Service', 'Date', 'With them'], seen.map((x) => [x.name, when(req, x.starts_at), x.guests]), 'Hasn’t checked in yet.')}</section>
       <section><h2>Messages</h2>${table(['Message', 'By', 'Status'], msgs.map((m) => [m.body, chName[m.channel], MSG_STATUS[m.status]]), 'No messages yet.')}</section></div></div>`);
@@ -441,7 +449,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
   app.get('/e/:slug', bySlug, (req, res) => {
     const e = req.row, line = `${when(req, e.starts_at, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}${e.place && `, ${e.place}`}`;
     pub(req, res, e.title, h`<h1>${e.title}</h1><p><b>${line}</b></p><p class="pre">${e.details}</p>
-      ${e.starts_at > now() - DAY / 2 ? h`<h2>Are you coming?</h2><form method="post">${field('Name', input('name', '', 'required maxlength="80" autocomplete="name"'))}${field('Phone', input('phone', '', 'type="tel" required autocomplete="tel"'))}${field('Extra guests', input('guests', '0', 'type="number" min="0" max="20"'))}<button>I’m coming</button></form>` : h`<p class="empty">This event has passed.</p>`}`,
+      ${e.starts_at > now() - DAY / 2 ? h`<h2>Are you coming?</h2><form method="post">${field('Name', input('name', '', 'required maxlength="80" autocomplete="name"'))}${phoneFields(req.s.country, 'Phone', '', 'required autocomplete="tel"')}${field('Extra guests', input('guests', '0', 'type="number" min="0" max="20"'))}<button>I’m coming</button></form>` : h`<p class="empty">This event has passed.</p>`}`,
       h`<meta property="og:title" content="${e.title}"><meta property="og:description" content="${line}"><meta property="og:url" content="${baseUrl}/e/${e.slug}"><meta property="og:type" content="website">`);
   });
   app.post('/e/:slug', limit(200, 10), bySlug, (req, res) => {
@@ -461,7 +469,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
         <form method="post" action="/settings/groups" class="row">${field('Name', input('name', '', 'required placeholder="Youth"'))}${field('Leader', select('leader_id', leaders))}<button>Add</button></form></section>
       <section><h2>Team</h2><p>Leaders only see the follow-ups given to them.</p>${table(['Name', 'Email', 'Role', ''], users.map((u) => [u.name, u.email, u.role === 'admin' ? 'Admin' : 'Leader', u.id !== req.user.id ? del('users', u.id, `Remove ${u.name}’s account?`) : 'You']))}
         <form method="post" action="/settings/users" class="row">${field('Name', input('name', '', 'required'))}${field('Email', input('email', '', 'type="email" required autocomplete="off"'))}${field('Password', input('password', '', 'type="password" minlength="10" required autocomplete="new-password"'))}${field('Role', select('role', [['leader', 'Leader'], ['admin', 'Admin']]))}<button>Add</button></form></section>
-      <section><h2>Church and automatic messages</h2><form method="post" class="narrow">${field('Church name', input('church_name', s.church_name, 'required maxlength="80"'))}${field('Country code', input('country_code', s.country_code, 'required inputmode="numeric" pattern="[1-9][0-9]{0,2}"'), 'For example 32 for Belgium, 31 for the Netherlands, 33 for France, 233 for Ghana.')}
+      <section><h2>Church and automatic messages</h2><form method="post" class="narrow">${field('Church name', input('church_name', s.church_name, 'required maxlength="80"'))}${countryField('Country', s.country, 'Selected first when people type a phone number. They can choose another.')}
         ${field('Time zone', select('timezone', Intl.supportedValuesOf('timeZone').concat(['UTC', s.timezone]).filter((x, i, a) => a.indexOf(x) === i).sort().map((x) => [x, x]), s.timezone))}
         ${field('Send automatic messages by', select('auto_channel', CHANNELS.slice(0, 2), s.auto_channel))}${check('welcome_on', s.welcome_on === '1', 'Welcome first-timers')}${field('Welcome message', h`<textarea name="welcome_text" rows="3">${s.welcome_text}</textarea>`)}
         ${field('Follow up after how many missed weeks', input('absent_weeks', s.absent_weeks, 'type="number" min="1" max="26" required'))}${check('absent_on', s.absent_on === '1', 'Also message people who are missing, at 9:00 the next morning')}${field('“We miss you” message', h`<textarea name="absent_text" rows="3">${s.absent_text}</textarea>`)}<button>Save settings</button></form></section>
@@ -469,15 +477,17 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
   });
   app.post('/settings', admin, (req, res) => {
     const b = req.body;
-    const v = { church_name: need(text(b.church_name, 80), 'Enter the church name.'), country_code: need(/^[1-9]\d{0,2}$/.test(b.country_code) && b.country_code, 'That country code isn’t valid.'), absent_weeks: int(b.absent_weeks, 1, 26, 3),
+    const v = { church_name: need(text(b.church_name, 80), 'Enter the church name.'), country: need(isCountry(b.country) && b.country, 'Choose a country.'), absent_weeks: int(b.absent_weeks, 1, 26, 3),
       auto_channel: b.auto_channel === 'whatsapp' ? 'whatsapp' : 'sms', welcome_on: b.welcome_on === '1' ? 1 : 0, absent_on: b.absent_on === '1' ? 1 : 0, welcome_text: need(text(b.welcome_text, 600), 'Write a welcome message.'), absent_text: need(text(b.absent_text, 600), 'Write a “we miss you” message.') };
     try { new Intl.DateTimeFormat('en', { timeZone: need(text(b.timezone), 'Choose a time zone.') }); } catch { throw new Bad('That time zone isn’t valid.'); }
+    // Choosing a new country moves the time zone with it, unless the admin picked one too.
+    const timezone = v.country !== req.s.country && b.timezone === req.s.timezone ? zoneFor(v.country, b.timezone) : b.timezone;
     db.tx(() => {
-      for (const [k, x] of Object.entries({ ...v, timezone: b.timezone })) db.set(k, x);
+      for (const [k, x] of Object.entries({ ...v, timezone })) db.set(k, x);
       // Future services were placed using the old zone, so plan them again.
-      if (b.timezone !== req.s.timezone) replan();
+      if (timezone !== req.s.timezone) replan();
     });
-    core.planServices(); go(res, '/settings', 'Saved.');
+    core.planServices(); go(res, '/settings', timezone !== b.timezone ? `Saved. The time zone is now ${timezone}, to match ${countryName(v.country)}. Change it if that’s wrong.` : 'Saved.');
   });
   const replan = (id = null) => db.run('DELETE FROM services WHERE schedule_id IS NOT NULL AND (? IS NULL OR schedule_id=?) AND starts_at>? AND NOT EXISTS(SELECT 1 FROM attendance WHERE service_id=services.id)', id, id, now());
   app.post('/settings/schedules', admin, (req, res) => {

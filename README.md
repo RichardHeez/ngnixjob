@@ -20,7 +20,7 @@ Open http://localhost:3000 and sign in with `admin@example.com` / `demo-password
     npm start
 
 1. Open `/setup` and enter the setup code shown in the log.
-2. In **Settings**, check the country code and time zone (they start as Belgium), then add your weekly services.
+2. In **Settings**, check the country and time zone (you choose the country during setup), then add your weekly services.
 3. In **People**, import your list from a CSV file.
 4. In **Services**, print the QR poster. It never changes.
 
@@ -31,7 +31,7 @@ Phones need to reach the app over the internet, so host it on a server with HTTP
 ## How attendance works
 
 - Check-in opens an hour before each service and closes when it ends.
-- **QR code:** a new phone enters its number once. After that, scanning checks the person in without typing.
+- **QR code:** a new phone chooses its country (yours is already selected) and enters its number once. After that, scanning checks the person in without typing.
 - **Tablet:** open `/checkin?kiosk=1` at the door.
 - **Text or WhatsApp:** people send `HERE` (or `HERE Ama Mensah` the first time). Point your provider's incoming-message webhook at the address in Settings.
 - **Door counter or camera:** it can post its total to the address in Settings. This gives a headcount, not names.

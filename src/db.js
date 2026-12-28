@@ -1,11 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
+import { countryForCode } from './countries.js';
 
 export const token = (n = 24) => randomBytes(n).toString('base64url');
 
 const DEFAULTS = {
   church_name: 'Our Church',
-  country_code: '32',
+  country: 'BE',
   timezone: 'Europe/Brussels',
   absent_weeks: '3',
   auto_channel: 'sms',
@@ -68,6 +69,8 @@ export function openDb(file) {
     name TEXT NOT NULL, guests INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY(event_id, phone));
   `);
   const put = db.prepare('INSERT OR IGNORE INTO settings VALUES(?,?)');
+  const old = db.prepare(`SELECT value FROM settings WHERE key='country_code'`).get();
+  if (old) { put.run('country', countryForCode(old.value)); db.exec(`DELETE FROM settings WHERE key='country_code'`); }
   for (const [k, v] of Object.entries(DEFAULTS)) put.run(k, v);
   put.run('webhook_secret', token());
 

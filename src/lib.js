@@ -17,18 +17,6 @@ export function checkPassword(pw, stored) {
   return timingSafeEqual(scryptSync(pw, salt, 64), key);
 }
 
-/** Turn what people type (024 412 3456, +233..., 00233...) into +E.164, or null. */
-export function normalPhone(input, cc) {
-  const s = String(input ?? '').trim();
-  let d = s.replace(/\D/g, '');
-  if (!d) return null;
-  if (/^(whatsapp:)?\s*\+/i.test(s)) { /* already international */ }
-  else if (d.startsWith('00')) d = d.slice(2);
-  else if (d.startsWith('0')) d = cc + d.slice(1);
-  else if (!(d.startsWith(cc) && d.length >= cc.length + 9)) d = cc + d;
-  return /^[1-9]\d{7,14}$/.test(d) ? `+${d}` : null;
-}
-
 const formats = new Map();
 function parts(ms, tz) {
   if (!formats.has(tz)) formats.set(tz, new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));

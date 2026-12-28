@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { makeCore } from '../src/core.js';
 import { makeApp } from '../src/app.js';
-import { normalPhone, parseCsv, csvCell, parseLocal, h } from '../src/lib.js';
+import { normalPhone } from '../src/countries.js';
+import { parseCsv, csvCell, parseLocal, h } from '../src/lib.js';
 
 const DAY = 864e5, SUN = Date.UTC(2026, 10, 1, 9); // Sunday 1 Nov 2026, 09:00 in Accra
 function setup(senders = {}) {
   const c = { t: SUN }, db = openDb(':memory:');
-  db.set('country_code', '233'); db.set('timezone', 'Africa/Accra');
+  db.set('country', 'GH'); db.set('timezone', 'Africa/Accra');
   const core = makeCore(db, { senders, baseUrl: 'http://x', now: () => c.t });
   const service = (t, mins = 120) => db.run('INSERT INTO services(name,starts_at,ends_at) VALUES(?,?,?)', 'S', t, t + mins * 6e4).lastInsertRowid;
   return { c, db, core, service };
@@ -16,11 +17,14 @@ function setup(senders = {}) {
 const open = (db, kind) => db.all(`SELECT * FROM followups WHERE kind=? AND status='open'`, kind);
 
 test('phone numbers people type become one format', () => {
-  for (const x of ['024 412 3456', '+233 24 412 3456', '00233244123456', '233244123456', '244123456', 'whatsapp:+233244123456']) assert.equal(normalPhone(x, '233'), '+233244123456');
-  for (const x of ['0470 12 34 56', '0470/12.34.56', '+32 470 12 34 56', '0032470123456', '32470123456']) assert.equal(normalPhone(x, '32'), '+32470123456');
-  assert.equal(normalPhone('(212) 555-0100', '1'), '+12125550100');
-  assert.equal(normalPhone('1 212 555 0100', '1'), '+12125550100');
-  for (const x of ['', 'abc', '123', undefined]) assert.equal(normalPhone(x, '233'), null);
+  for (const x of ['024 412 3456', '+233 24 412 3456', '00233244123456', '233244123456', '244123456', 'whatsapp:+233244123456']) assert.equal(normalPhone(x, 'GH'), '+233244123456');
+  for (const x of ['0470 12 34 56', '0470/12.34.56', '+32 470 12 34 56', '0032470123456', '32470123456']) assert.equal(normalPhone(x, 'BE'), '+32470123456');
+  assert.equal(normalPhone('(212) 555-0100', 'US'), '+12125550100');
+  assert.equal(normalPhone('1 212 555 0100', 'US'), '+12125550100');
+  assert.equal(normalPhone('06 12 34 56 78', 'FR'), '+33612345678');
+  assert.equal(normalPhone('347 123 4567', 'IT'), '+393471234567');
+  assert.equal(normalPhone('+233 24 412 3456', 'BE'), '+233244123456');
+  for (const x of ['', 'abc', '123', undefined]) assert.equal(normalPhone(x, 'GH'), null);
 });
 test('templates escape, CSV survives quotes and defuses formulas', () => {
   assert.equal(String(h`<b>${'<script>"'}</b>`), '<b>&#60;script&#62;&#34;</b>');
@@ -99,7 +103,7 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
     return { status: r.status, to: r.headers.get('location'), body: await r.text() };
   }; };
   const admin = client(), leader = client(), guest = client();
-  const acct = { church: 'Grace', name: 'Ad', email: 'a@x.org', password: 'long-password' };
+  const acct = { church: 'Grace', country: 'GH', name: 'Ad', email: 'a@x.org', password: 'long-password' };
   assert.equal((await admin('/setup', { ...acct, code: 'no' })).status, 400);
   assert.equal((await admin('/setup', { ...acct, code: 'abc' })).to, '/settings');
   assert.equal((await guest('/people')).to, '/login');
@@ -125,6 +129,13 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const list = (await admin('/people')).body; assert.ok(!list.includes('Ama <b>'));
   assert.match((await guest('/checkin', { phone: '0244000002' })).body, /You’re checked in/);
   assert.match((await guest('/checkin')).body, /data-auto/);
+  const nl = await client()('/checkin', { country: 'NL', phone: '06 12345678', name: 'Jan', consent: '1' });
+  assert.match(nl.body, /You’re checked in/); assert.ok(db.get(`SELECT 1 FROM people WHERE phone='+31612345678'`));
+  assert.match((await guest('/checkin', { country: 'ZZ', phone: '0244000002' })).body, /already checked in/);
+  const st = db.settings(), form = { church_name: 'Grace', auto_channel: 'sms', absent_weeks: '3', welcome_text: 'a', absent_text: 'b' };
+  await admin('/settings', { ...form, country: 'BE', timezone: st.timezone });
+  assert.deepEqual([db.settings().country, db.settings().timezone], ['BE', 'Europe/Brussels']);
+  await admin('/settings', { ...form, country: 'GH', timezone: 'Africa/Accra' });
   const secret = db.settings().webhook_secret;
   assert.equal((await guest('/webhooks/inbound/wrong', { From: '+233244000001', Body: 'HERE' })).status, 404);
   assert.match((await guest(`/webhooks/inbound/${secret}`, { From: 'whatsapp:+233244000001', Body: 'here', MessageSid: 'x' })).body, /<Message>You&#39;re checked in/);
