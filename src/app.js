@@ -1,0 +1,506 @@
+import express from 'express';
+import QRCode from 'qrcode';
+import { fileURLToPath } from 'node:url';
+import { timingSafeEqual } from 'node:crypto';
+import { token } from './db.js';
+import { h, raw, sha, hashPassword, checkPassword, normalPhone, parseLocal, localMs, fmt, parseCsv, csvCell } from './lib.js';
+import { adminPage, publicPage, field, input, select, check, table, attendanceChart } from './views.js';
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const CHANNELS = [['sms', 'SMS'], ['whatsapp', 'WhatsApp'], ['email', 'Email']];
+const chName = Object.fromEntries(CHANNELS);
+const STATUSES = [['visitor', 'Visitor'], ['member', 'Member'], ['inactive', 'Inactive']];
+const MSG_STATUS = { queued: 'Waiting', sending: 'Sending', sent: 'Handed to provider', failed: 'Failed', cancelled: 'Cancelled', test: 'Test only, not sent' };
+const DAY = 864e5;
+
+export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
+  const { now, baseUrl } = core;
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
+  app.use((req, res, next) => {
+    res.set({ 'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+      'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
+    next();
+  });
+  app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
+  app.use(express.urlencoded({ extended: false, limit: '3mb' }), express.json({ limit: '100kb' }));
+  app.use((req, res, next) => {
+    req.body ??= {};
+    // Cross-site form posts are refused. Webhooks authenticate with their secret instead.
+    if (req.method === 'POST' && !req.path.startsWith('/webhooks/')) {
+      const site = req.get('sec-fetch-site'), origin = req.get('origin');
+      const ok = site ? site === 'same-origin' || site === 'none' : !origin || URL.parse(origin)?.host === req.get('host');
+      if (!ok) return res.status(403).send('Request blocked: it came from another site.');
+    }
+    req.cookies = Object.fromEntries((req.get('cookie') ?? '').split(/; */).map((c) => c.split('=')).filter((c) => c.length === 2));
+    const s = req.cookies.sid && db.get('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.hash=? AND s.expires>?', sha(req.cookies.sid), now());
+    req.user = s || null;
+    req.s = db.settings();
+    if (!req.path.startsWith('/webhooks/')) res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  const cookie = (res, name, value, days) => res.cookie(name, value, { httpOnly: true, sameSite: 'lax', secure: baseUrl.startsWith('https:'), maxAge: days * DAY });
+  const hits = new Map();
+  const limit = (max, minutes, key = (req) => req.ip) => (req, res, next) => {
+    const k = `${req.route.path}|${key(req)}`, t = now();
+    if (hits.size > 20000) hits.clear();
+    const e = hits.get(k);
+    if (!e || e.until < t) hits.set(k, { n: 1, until: t + minutes * 6e4 });
+    else if (++e.n > max) return res.status(429).send('Too many attempts. Please wait a few minutes and try again.');
+    next();
+  };
+  const text = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const int = (v, lo, hi, d = lo) => { const n = Number.parseInt(v, 10); return Number.isNaN(n) ? d : Math.min(hi, Math.max(lo, n)); };
+  const phoneOf = (req, v = req.body.phone) => normalPhone(v, req.s.country_code);
+  const emailOf = (v) => { const e = text(v); return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(e) ? e : null; };
+  class Bad extends Error {}
+  const need = (v, msg) => { if (v == null || v === '' || v === false) throw new Bad(msg); return v; };
+  const go = (res, to, msg) => { if (msg) res.cookie('flash', msg, { httpOnly: true, sameSite: 'lax', maxAge: 60e3 }); res.redirect(303, to); };
+
+  const page = (req, res, title, body) => {
+    let flash = ''; try { flash = decodeURIComponent(req.cookies.flash ?? ''); } catch { /* ignore a damaged cookie */ }
+    if (flash) res.clearCookie('flash');
+    const missing = CHANNELS.filter(([c]) => !core.senders[c]).map(([, n]) => n).join(', ');
+    res.send(String(adminPage({ title, church: req.s.church_name, user: req.user, path: req.path, flash, testMode: missing }, body)));
+  };
+  const pub = (req, res, title, body, head) => res.send(String(publicPage({ title, church: req.s.church_name, head }, body)));
+  const staff = (req, res, next) => req.user ? next() : res.redirect(303, db.get('SELECT 1 FROM users') ? '/login' : '/setup');
+  const admin = (req, res, next) => staff(req, res, () => req.user.role === 'admin' ? next() : req.path === '/' ? res.redirect(303, '/followups') : res.status(403).send('Only admins can open this page.'));
+  const when = (req, ms, o) => fmt(ms, req.s.timezone, o);
+  const wallInput = (req, ms) => new Date(localMs(ms, req.s.timezone)).toISOString().slice(0, 16);
+
+  // ---------- Sign in ----------
+  const login = (res, id) => {
+    const t = token();
+    db.run('DELETE FROM sessions WHERE expires<?', now());
+    db.run('INSERT INTO sessions VALUES(?,?,?)', sha(t), id, now() + 30 * DAY);
+    cookie(res, 'sid', t, 30);
+  };
+  app.get('/setup', (req, res) => {
+    if (db.get('SELECT 1 FROM users')) return res.redirect(303, '/login');
+    pub(req, res, 'Set up', h`<h1>Set up your church</h1><form method="post">
+      ${field('Setup code', input('code', '', 'required autocomplete="off"'), 'Shown in the server log when the app starts.')}
+      ${field('Church name', input('church', '', 'required'))}${field('Your name', input('name', '', 'required autocomplete="name"'))}
+      ${field('Email', input('email', '', 'type="email" required autocomplete="username"'))}
+      ${field('Password', input('password', '', 'type="password" minlength="10" required autocomplete="new-password"'), 'At least 10 characters.')}
+      <button>Create admin account</button></form>`);
+  });
+  app.post('/setup', limit(10, 15), (req, res) => {
+    if (db.get('SELECT 1 FROM users')) return res.redirect(303, '/login');
+    need(setupCode && text(req.body.code) === setupCode, 'That setup code is not right. Check the server log.');
+    const id = saveUser(req.body, 'admin');
+    db.set('church_name', need(text(req.body.church, 80), 'Enter your church name.'));
+    login(res, id); go(res, '/settings', 'Welcome! Check your country code, time zone and weekly services.');
+  });
+  function saveUser(b, role) {
+    const pw = typeof b.password === 'string' ? b.password : '';
+    need(pw.length >= 10 && pw.length <= 200, 'Use a password of at least 10 characters.');
+    const name = need(text(b.name, 80), 'Enter a name.'), email = need(emailOf(b.email), 'Enter a valid email.');
+    need(!db.get('SELECT 1 FROM users WHERE email=?', email), 'That email already has an account.');
+    return db.run('INSERT INTO users(name,email,password,role) VALUES(?,?,?,?)', name, email, hashPassword(pw), role).lastInsertRowid;
+  }
+  app.get('/login', (req, res) => {
+    if (!db.get('SELECT 1 FROM users')) return res.redirect(303, '/setup');
+    pub(req, res, 'Sign in', h`<h1>Sign in</h1>${req.query.bad && h`<p class="error" role="alert">That email and password don’t match.</p>`}<form method="post">
+      ${field('Email', input('email', '', 'type="email" required autocomplete="username"'))}
+      ${field('Password', input('password', '', 'type="password" required autocomplete="current-password"'))}<button>Sign in</button></form>`);
+  });
+  const dummy = hashPassword(token());
+  app.post('/login', limit(60, 15), limit(10, 15, (req) => `user:${text(req.body.email).toLowerCase()}`), (req, res) => {
+    const u = db.get('SELECT * FROM users WHERE email=?', text(req.body.email));
+    const ok = checkPassword(String(req.body.password ?? '').slice(0, 200), u?.password ?? dummy);
+    if (!u || !ok) return res.redirect(303, '/login?bad=1');
+    login(res, u.id); res.redirect(303, '/');
+  });
+  app.post('/logout', (req, res) => {
+    if (req.cookies.sid) db.run('DELETE FROM sessions WHERE hash=?', sha(req.cookies.sid));
+    res.clearCookie('sid'); res.redirect(303, '/login');
+  });
+
+  // ---------- Public check-in ----------
+  const done = (req, res, r, kiosk) => pub(req, res, 'Checked in', h`<div class="tick-big" aria-hidden="true">✓</div>
+    <h1>${r.result === 'again' ? 'You’re already checked in' : 'You’re checked in'}</h1><p>${r.service.name}</p>
+    ${kiosk ? h`<p data-reload="/checkin?kiosk=1">Next person in a moment…</p><p><a href="/checkin?kiosk=1">Next person</a></p>`
+      : h`<form method="post" action="/checkin/guests">${field('People with you who have no phone', input('guests', '0', 'type="number" min="0" max="20" inputmode="numeric"'), 'Children, for example.')}<button class="quiet">Update</button></form>
+      <form method="post" action="/checkin/forget"><button class="link">Not you? Use another number</button></form>`}`);
+  const closed = (req, res) => {
+    const n = db.get('SELECT * FROM services WHERE cancelled=0 AND starts_at>? ORDER BY starts_at LIMIT 1', now());
+    pub(req, res, 'Check-in closed', h`<h1>Check-in isn’t open</h1><p>${n ? h`${n.name} is on ${when(req, n.starts_at)}. Check-in opens an hour before.` : 'Please ask an usher for help.'}</p>`);
+  };
+  const phoneForm = (kiosk, error, phone = '') => h`<h1>Check in</h1>${error && h`<p class="error" role="alert">${error}</p>`}<form method="post" action="/checkin">
+    ${field('Your phone number', input('phone', phone, `type="tel" inputmode="tel" required autofocus autocomplete="${kiosk ? 'off' : 'tel'}"`))}
+    ${kiosk && [h`<input type="hidden" name="kiosk" value="1">`, field('People with you who have no phone', input('guests', '0', 'type="number" min="0" max="20" inputmode="numeric"'))]}
+    <button>Check in</button></form>`;
+  const newForm = (kiosk, phone, guests) => h`<h1>Welcome! Is this your first time?</h1><p>We don’t have ${phone} yet. Tell us your name and you’re in.</p><form method="post" action="/checkin">
+    <input type="hidden" name="phone" value="${phone}"><input type="hidden" name="guests" value="${guests}">${kiosk && h`<input type="hidden" name="kiosk" value="1">`}
+    ${field('Full name', input('name', '', 'required autofocus maxlength="80"'))}
+    ${check('consent', false, 'The church may send me messages. I can stop them at any time.')}
+    <button>Check in</button></form><p><a href="/checkin${kiosk ? '?kiosk=1' : ''}">Wrong number?</a></p>`;
+  const known = (req) => req.cookies.pid && db.get('SELECT * FROM people WHERE token=?', req.cookies.pid);
+
+  app.get('/checkin', (req, res) => {
+    const kiosk = req.query.kiosk === '1';
+    if (!core.currentService()) return closed(req, res);
+    const p = !kiosk && known(req);
+    // A returning phone checks itself in as soon as the page opens.
+    if (p) return pub(req, res, 'Check in', h`<h1>Hello ${p.name.split(' ')[0]}</h1><form method="post" action="/checkin" data-auto><input type="hidden" name="remembered" value="1"><button>Check in</button></form>
+      <form method="post" action="/checkin/forget"><button class="link">Not you? Use another number</button></form>`);
+    pub(req, res, 'Check in', phoneForm(kiosk));
+  });
+  // A whole congregation can share one Wi-Fi address, so this limit is generous.
+  app.post('/checkin', limit(1500, 10), (req, res) => {
+    const kiosk = req.body.kiosk === '1', guests = int(req.body.guests, 0, 20);
+    const person = req.body.remembered === '1' && known(req);
+    const phone = person ? null : phoneOf(req);
+    if (!person && !phone) return pub(req, res, 'Check in', phoneForm(kiosk, 'That doesn’t look like a phone number.', text(req.body.phone, 30)));
+    const r = core.checkIn({ person: person || undefined, phone, name: text(req.body.name, 80), consent: req.body.consent === '1', guests, method: kiosk ? 'tablet' : 'qr' });
+    if (r.result === 'closed') return closed(req, res);
+    if (r.result === 'unknown') return pub(req, res, 'Welcome', newForm(kiosk, phone, guests));
+    if (!kiosk && !person) cookie(res, 'pid', r.person.token, 400);
+    done(req, res, r, kiosk);
+  });
+  app.post('/checkin/guests', (req, res) => {
+    const p = known(req), s = core.currentService();
+    if (p && s) db.run('UPDATE attendance SET guests=? WHERE service_id=? AND person_id=?', int(req.body.guests, 0, 20), s.id, p.id);
+    pub(req, res, 'Saved', h`<div class="tick-big" aria-hidden="true">✓</div><h1>Saved. Enjoy the service!</h1>`);
+  });
+  app.post('/checkin/forget', (req, res) => { res.clearCookie('pid'); res.redirect(303, '/checkin'); });
+
+  app.get('/u/:token', (req, res) => pub(req, res, 'Stop messages', h`<h1>Stop church messages?</h1><form method="post"><button>Stop messages</button></form>`));
+  app.post('/u/:token', (req, res) => {
+    const p = db.get('SELECT id FROM people WHERE token=?', req.params.token);
+    if (p) core.optOut(p.id);
+    pub(req, res, 'Stopped', h`<h1>You won’t get any more messages</h1>`);
+  });
+
+  // ---------- Webhooks ----------
+  const hook = (req, res, next) => {
+    const a = Buffer.from(sha(req.params.secret)), b = Buffer.from(sha(req.s.webhook_secret));
+    timingSafeEqual(a, b) ? next() : res.status(404).end();
+  };
+  app.post('/webhooks/inbound/:secret', hook, (req, res) => {
+    const phone = phoneOf(req, req.body.From ?? req.body.from), said = text(req.body.Body ?? req.body.text, 200);
+    let reply = '';
+    const [, word = '', rest = ''] = said.match(/^(\S+)\s*(.*)$/s) ?? [];
+    const p = phone && db.get('SELECT * FROM people WHERE phone=?', phone);
+    switch (phone && word.toUpperCase()) {
+      case 'STOP': case 'UNSUBSCRIBE': if (p) core.optOut(p.id); break;
+      case 'START': if (p) db.run('UPDATE people SET consent=1 WHERE id=?', p.id); break;
+      case 'HERE': case 'PRESENT': {
+        const r = core.checkIn({ phone, name: rest.slice(0, 80), consent: false, method: 'message' });
+        reply = { ok: `You're checked in to ${r.service?.name}. Welcome!`, again: "You're already checked in.", closed: 'Check-in is not open right now.', unknown: 'Welcome! Please reply HERE and your full name, for example: HERE Ama Mensah' }[r.result];
+      }
+    }
+    if (req.body.MessageSid) return res.type('text/xml').send(String(h`${raw('<?xml version="1.0" encoding="UTF-8"?>')}<Response>${reply && h`<Message>${reply}</Message>`}</Response>`));
+    res.json({ reply });
+  });
+  app.post('/webhooks/headcount/:secret', hook, (req, res) => {
+    const n = Number(req.body.count), s = core.currentService();
+    if (!Number.isInteger(n) || n < 0 || n > 1e6) return res.status(400).json({ error: 'Send "count": the total number of people so far.' });
+    if (!s) return res.status(409).json({ error: 'No service is open.' });
+    db.run('UPDATE services SET headcount=? WHERE id=?', n, s.id);
+    res.json({ service: s.name, count: n });
+  });
+
+  // ---------- Dashboard ----------
+  const TOTAL = '(SELECT coalesce(sum(1+guests),0) FROM attendance WHERE service_id=s.id)';
+  app.get('/', admin, (req, res) => {
+    const past = db.all(`SELECT s.*, ${TOTAL} total, (SELECT count(*) FROM attendance WHERE service_id=s.id AND first_time=1) firsts
+      FROM services s WHERE cancelled=0 AND starts_at<=? ORDER BY starts_at DESC LIMIT 12`, now()).reverse()
+      .map((r) => ({ ...r, date: when(req, r.starts_at, { day: 'numeric', month: 'short', year: 'numeric' }), short: when(req, r.starts_at, { day: 'numeric', month: 'short' }) }));
+    const n = (sql, ...a) => db.get(sql, ...a).n;
+    const live = core.currentService(), last = past.at(-1);
+    const tiles = [
+      [last?.total ?? 0, last ? `At ${last.name}, ${last.short}` : 'No services yet', '/services'],
+      [n('SELECT count(*) n FROM attendance WHERE first_time=1 AND at>?', now() - 30 * DAY), 'First-timers in 30 days', '/people?status=visitor'],
+      [n(`SELECT count(*) n FROM followups WHERE status='open'`), 'People to follow up', '/followups'],
+      [n('SELECT count(*) n FROM people WHERE consent=1'), 'Agreed to messages', '/messages/new'],
+    ];
+    page(req, res, 'Home', h`${live && h`<section class="live"><div><strong>${live.name}: check-in is open</strong><p>${n('SELECT coalesce(sum(1+guests),0) n FROM attendance WHERE service_id=?', live.id)} here so far${live.headcount != null && `, ${live.headcount} counted at the door`}</p></div><a class="btn" href="/services/${live.id}">See who’s here</a></section>`}
+      <h1>Home</h1><div class="tiles">${tiles.map(([v, t, u]) => h`<a class="tile" href="${u}"><b>${v}</b><span>${t}</span></a>`)}</div>
+      <section><h2>People at recent services</h2>${attendanceChart(past)}
+      ${past.length > 0 && h`<details><summary>Show as a table</summary>${table(['Service', 'Date', 'Checked in', 'Door count', 'First-timers'], past.toReversed().map((r) => [r.name, r.date, r.total, r.headcount ?? '–', r.firsts]))}</details>`}</section>`);
+  });
+
+  // ---------- People ----------
+  const groupOpts = () => [['', 'No group'], ...db.all('SELECT id,name FROM groups ORDER BY name').map((g) => [g.id, g.name])];
+  app.get('/people', admin, (req, res) => {
+    const find = text(req.query.q), status = text(req.query.status), group = text(req.query.group), off = int(req.query.from, 0, 1e6);
+    const like = `%${find.replace(/[\\%_]/g, '\\$&')}%`, digits = find.replace(/\D/g, '').replace(/^0+/, '');
+    const where = `(?='' OR p.name LIKE ? ESCAPE '\\' OR (?<>'' AND p.phone LIKE ?)) AND (?='' OR p.status=?) AND (?='' OR p.group_id=?)`;
+    const args = [find, like, digits, `%${digits}%`, status, status, group, int(group, 0, 1e9)];
+    const total = db.get(`SELECT count(*) n FROM people p WHERE ${where}`, ...args).n;
+    const rows = db.all(`SELECT p.*, g.name grp, (SELECT max(v.starts_at) FROM attendance a JOIN services v ON v.id=a.service_id WHERE a.person_id=p.id) last
+      FROM people p LEFT JOIN groups g ON g.id=p.group_id WHERE ${where} ORDER BY p.name COLLATE NOCASE LIMIT 100 OFFSET ?`, ...args, off);
+    const more = (n) => `/people?${new URLSearchParams({ q: find, status, group, from: n })}`;
+    page(req, res, 'People', h`<div class="head"><h1>People</h1><div class="actions"><a class="btn quiet" href="/people/import">Import</a><a class="btn quiet" href="/people.csv">Export</a><a class="btn" href="/people/new">Add person</a></div></div>
+      <form class="filters">${input('q', find, 'type="search" placeholder="Name or phone" aria-label="Search"')}${select('status', [['', 'Everyone'], ...STATUSES], status, 'aria-label="Status"')}${select('group', [['', 'All groups'], ...groupOpts().slice(1)], group, 'aria-label="Group"')}<button class="quiet">Search</button></form>
+      <p class="muted">${total} ${total === 1 ? 'person' : 'people'}</p>
+      ${table(['Name', 'Phone', 'Status', 'Group', 'Last here'], rows.map((p) => [h`<a href="/people/${p.id}">${p.name}</a>`, p.phone ?? '–', Object.fromEntries(STATUSES)[p.status], p.grp ?? '–', p.last ? when(req, p.last, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not yet']), 'Nobody matches. Add someone, or import your list.')}
+      <p>${off > 0 && h`<a href="${more(Math.max(0, off - 100))}">Previous</a> `}${off + 100 < total && h`<a href="${more(off + 100)}">Next 100</a>`}</p>`);
+  });
+  app.get('/people.csv', admin, (req, res) => {
+    const rows = db.all('SELECT p.*, g.name grp FROM people p LEFT JOIN groups g ON g.id=p.group_id ORDER BY p.name');
+    res.attachment('people.csv').type('text/csv').send([['name', 'phone', 'email', 'status', 'group', 'messages', 'notes'], ...rows.map((p) => [p.name, p.phone, p.email, p.status, p.grp, p.consent ? 'yes' : 'no', p.notes])].map((r) => r.map(csvCell).join(',')).join('\r\n'));
+  });
+  app.get('/people/import', admin, (req, res) => page(req, res, 'Import', h`<h1>Import people</h1><p>Use a CSV file with a heading row: <b>name</b>, <b>phone</b>, and optionally <b>email</b>, <b>status</b>, <b>group</b>. Phone numbers already saved are skipped.</p>
+    <form method="post" class="narrow">${field('CSV file', h`<input type="file" accept=".csv,text/csv" data-into="csv">`)}${field('Or paste it here', h`<textarea name="csv" id="csv" rows="8" required></textarea>`)}
+    ${check('consent', false, 'Everyone on this list has agreed to receive messages from the church')}<button>Import</button></form>`));
+  app.post('/people/import', admin, (req, res) => {
+    const [head, ...rows] = parseCsv(String(req.body.csv ?? ''));
+    const col = (head ?? []).map((x) => x.toLowerCase()), at = (r, n) => (col.includes(n) ? r[col.indexOf(n)] ?? '' : '').slice(0, 200);
+    need(col.includes('name'), 'The first row must have a "name" heading.');
+    let added = 0; const skipped = [];
+    db.tx(() => rows.forEach((r, i) => {
+      const name = at(r, 'name'), phone = phoneOf(req, at(r, 'phone')), email = emailOf(at(r, 'email')), g = at(r, 'group');
+      if (!name || (!phone && !email) || (phone && db.get('SELECT 1 FROM people WHERE phone=?', phone))) return skipped.push(i + 2);
+      if (g) db.run('INSERT OR IGNORE INTO groups(name) VALUES(?)', g);
+      const status = at(r, 'status').toLowerCase();
+      core.addPerson({ name, phone, email, status: STATUSES.some(([x]) => x === status) ? status : 'member', consent: req.body.consent === '1', group_id: g && db.get('SELECT id FROM groups WHERE name=?', g).id });
+      added++;
+    }));
+    go(res, '/people', `${added} added.${skipped.length ? ` ${skipped.length} skipped (already saved, or missing a name or a valid phone or email): rows ${skipped.slice(0, 15).join(', ')}${skipped.length > 15 ? '…' : ''}.` : ''}`);
+  });
+  const personForm = (p) => h`<form method="post" class="narrow">${field('Full name', input('name', p.name, 'required maxlength="80"'))}${field('Phone', input('phone', p.phone ?? '', 'type="tel"'))}
+    ${field('Email', input('email', p.email ?? '', 'type="email"'))}${field('Status', select('status', STATUSES, p.status))}${field('Group', select('group_id', groupOpts(), p.group_id))}
+    ${field('Notes', h`<textarea name="notes" rows="3">${p.notes}</textarea>`)}${check('consent', p.consent, 'Agreed to receive messages')}<button>Save</button></form>`;
+  const readPerson = (req) => {
+    const b = req.body, phone = text(b.phone) ? need(phoneOf(req), 'That phone number isn’t valid.') : null, email = text(b.email) ? need(emailOf(b.email), 'That email isn’t valid.') : null;
+    const dup = phone && db.get('SELECT id,name FROM people WHERE phone=? AND id<>?', phone, int(req.params.id, 0, 1e9));
+    need(!dup, `${dup?.name} already has that phone number.`);
+    const g = db.get('SELECT id FROM groups WHERE id=?', int(b.group_id, 0, 1e9));
+    return { name: need(text(b.name, 80), 'Enter a name.'), phone, email, status: STATUSES.some(([x]) => x === b.status) ? b.status : 'visitor', group_id: g?.id ?? null, consent: b.consent === '1' ? 1 : 0, notes: text(b.notes, 2000) };
+  };
+  app.get('/people/new', admin, (req, res) => page(req, res, 'Add person', h`<h1>Add person</h1>${personForm({ name: '', status: 'visitor', notes: '' })}`));
+  app.post('/people/new', admin, (req, res) => go(res, `/people/${core.addPerson(readPerson(req)).id}`, 'Saved.'));
+  const one = (tbl) => (req, res, next) => { req.row = db.get(`SELECT * FROM ${tbl} WHERE id=?`, int(req.params.id, 0, 1e9)); req.row ? next() : res.status(404).send('Not found.'); };
+  app.get('/people/:id', admin, one('people'), (req, res) => {
+    const p = req.row;
+    const seen = db.all('SELECT v.name, v.starts_at, a.guests FROM attendance a JOIN services v ON v.id=a.service_id WHERE a.person_id=? ORDER BY v.starts_at DESC LIMIT 12', p.id);
+    const msgs = db.all('SELECT * FROM messages WHERE person_id=? ORDER BY id DESC LIMIT 10', p.id);
+    page(req, res, p.name, h`<h1>${p.name}</h1><div class="cols"><section><h2>Details</h2>${personForm(p)}
+      <form method="post" action="/people/${p.id}/delete" data-confirm="Delete ${p.name} and all their history? This can’t be undone."><button class="link danger">Delete person</button></form></section>
+      <div><section><h2>Attendance</h2>${table(['Service', 'Date', 'With them'], seen.map((x) => [x.name, when(req, x.starts_at), x.guests]), 'Hasn’t checked in yet.')}</section>
+      <section><h2>Messages</h2>${table(['Message', 'By', 'Status'], msgs.map((m) => [m.body, chName[m.channel], MSG_STATUS[m.status]]), 'No messages yet.')}</section></div></div>`);
+  });
+  app.post('/people/:id', admin, one('people'), (req, res) => {
+    const p = readPerson(req);
+    db.run('UPDATE people SET name=?,phone=?,email=?,status=?,group_id=?,consent=?,notes=? WHERE id=?', p.name, p.phone, p.email, p.status, p.group_id, p.consent, p.notes, req.row.id);
+    if (!p.consent) core.optOut(req.row.id);
+    go(res, `/people/${req.row.id}`, 'Saved.');
+  });
+  app.post('/people/:id/delete', admin, one('people'), (req, res) => { db.run('DELETE FROM people WHERE id=?', req.row.id); go(res, '/people', `${req.row.name} was deleted.`); });
+
+  // ---------- Services ----------
+  app.get('/services', admin, (req, res) => {
+    const rows = (sql, ...a) => db.all(`SELECT s.*, ${TOTAL} total FROM services s WHERE ${sql}`, ...a);
+    const line = (s) => [h`<a href="/services/${s.id}">${s.name}</a>`, when(req, s.starts_at), s.cancelled ? 'Cancelled' : s.total, s.headcount ?? '–'];
+    const heads = ['Service', 'When', 'Checked in', 'Door count'];
+    page(req, res, 'Services', h`<div class="head"><h1>Services</h1><a class="btn" href="/poster">QR poster</a></div>
+      <p>Check-in opens by itself an hour before each service and closes when it ends.</p>
+      <section><h2>Coming up and open now</h2>${table(heads, rows('ends_at>=? ORDER BY starts_at', now()).map(line), 'Nothing planned. Add your weekly services in Settings, or a one-off service below.')}</section>
+      <section><h2>Past services</h2>${table(heads, rows('ends_at<? ORDER BY starts_at DESC LIMIT 60', now()).map(line), 'None yet.')}</section>
+      <section><h2>Add a one-off service</h2><form method="post" class="row">${field('Name', input('name', '', 'required placeholder="Watch night"'))}${field('Starts', input('starts', wallInput(req, now()), 'type="datetime-local" required'))}${field('Length in minutes', input('minutes', '120', 'type="number" min="15" max="1440" required'))}<button>Add service</button></form></section>`);
+  });
+  app.post('/services', admin, (req, res) => {
+    const t = need(parseLocal(req.body.starts, req.s.timezone), 'Choose a date and time.');
+    const r = db.run('INSERT INTO services(name,starts_at,ends_at) VALUES(?,?,?)', need(text(req.body.name, 80), 'Enter a name.'), t, t + int(req.body.minutes, 15, 1440, 120) * 6e4);
+    go(res, `/services/${r.lastInsertRowid}`, 'Service added.');
+  });
+  app.get('/services/:id', admin, one('services'), (req, res) => {
+    const s = req.row, who = db.all('SELECT p.id,p.name,p.phone,a.* FROM attendance a JOIN people p ON p.id=a.person_id WHERE a.service_id=? ORDER BY a.at DESC', s.id);
+    const total = who.reduce((n, a) => n + 1 + a.guests, 0);
+    const how = { qr: 'QR code', tablet: 'Tablet', message: 'Text message' };
+    page(req, res, s.name, h`<div class="head"><div><h1>${s.name}</h1><p>${when(req, s.starts_at)} to ${when(req, s.ends_at, { hour: 'numeric', minute: '2-digit' })}${s.cancelled ? ', cancelled' : ''}</p></div>
+      ${s.ends_at > now() && h`<form method="post" action="/services/${s.id}/cancel"><button class="quiet">${s.cancelled ? 'Restore service' : 'Cancel service'}</button></form>`}</div>
+      <div class="tiles"><div class="tile"><b>${total}</b><span>Checked in, with guests</span></div><div class="tile"><b>${who.filter((a) => a.first_time).length}</b><span>First-timers</span></div><div class="tile"><b>${s.headcount ?? '–'}</b><span>Counted at the door</span></div>
+      ${s.headcount != null && h`<div class="tile"><b>${Math.max(0, s.headcount - total)}</b><span>Didn’t check in</span></div>`}</div>
+      ${table(['Name', 'Time', 'With them', 'How'], who.map((a) => [h`<a href="/people/${a.id}">${a.name}</a>${a.first_time ? h` <span class="tag">First time</span>` : ''}`, when(req, a.at, { hour: 'numeric', minute: '2-digit' }), a.guests, how[a.method]]), 'Nobody has checked in yet.')}`);
+  });
+  app.post('/services/:id/cancel', admin, one('services'), (req, res) => { db.run('UPDATE services SET cancelled=1-cancelled WHERE id=?', req.row.id); go(res, `/services/${req.row.id}`, 'Updated.'); });
+  app.get('/poster', admin, async (req, res) => {
+    const svg = await QRCode.toString(`${baseUrl}/checkin`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
+    page(req, res, 'QR poster', h`<div class="head noprint"><h1>QR poster</h1><div class="actions"><a class="btn quiet" href="/checkin?kiosk=1">Tablet check-in</a><button data-print>Print</button></div></div>
+      <p class="noprint">This code never changes. Print it once and use it at every service.</p><div class="poster"><h2>${req.s.church_name}</h2><p>Scan to check in</p>${raw(svg)}<p class="url">${baseUrl}/checkin</p></div>`);
+  });
+
+  // ---------- Follow-up ----------
+  app.get('/followups', staff, (req, res) => {
+    const isAdmin = req.user.role === 'admin', closedTab = req.query.show === 'done';
+    const rows = db.all(`SELECT f.*, p.name, p.phone, u.name who FROM followups f JOIN people p ON p.id=f.person_id LEFT JOIN users u ON u.id=f.assignee_id
+      WHERE f.status=? AND (?=1 OR f.assignee_id=?) ORDER BY f.created_at DESC LIMIT 200`, closedTab ? 'done' : 'open', isAdmin ? 1 : 0, req.user.id);
+    const users = [['', 'Nobody yet'], ...db.all('SELECT id,name FROM users ORDER BY name').map((u) => [u.id, u.name])];
+    page(req, res, 'Follow-up', h`<h1>Follow-up</h1><p>First-timers appear here when they check in. Regulars appear after missing ${req.s.absent_weeks} week${req.s.absent_weeks === '1' ? '' : 's'}.</p>
+      <p class="tabs"><a href="/followups"${!closedTab && raw(' aria-current="page"')}>To do</a> <a href="/followups?show=done"${closedTab && raw(' aria-current="page"')}>Done</a></p>
+      <div class="list">${rows.map((f) => h`<article class="item"><div><h2>${isAdmin ? h`<a href="/people/${f.person_id}">${f.name}</a>` : f.name}</h2><p>${f.reason}</p>
+        <p class="muted">${when(req, f.created_at)}${closedTab && f.note && ` · ${f.note}`}</p>
+        ${f.phone && h`<p class="actions"><a class="btn quiet" href="tel:${f.phone}">Call</a><a class="btn quiet" href="https://wa.me/${f.phone.slice(1)}" rel="noopener noreferrer" target="_blank">WhatsApp</a></p>`}</div>
+        <form method="post" action="/followups/${f.id}">${isAdmin && field('Given to', select('assignee', users, f.assignee_id))}
+        ${field('Note', input('note', f.note, 'maxlength="500" placeholder="How did it go?"'))}<div class="actions"><button name="do" value="save" class="quiet">Save</button><button name="do" value="${closedTab ? 'open' : 'done'}">${closedTab ? 'Reopen' : 'Mark done'}</button></div></form></article>`)}</div>
+      ${!rows.length && h`<p class="empty">${closedTab ? 'Nothing finished yet.' : 'Nobody is waiting for follow-up.'}</p>`}`);
+  });
+  app.post('/followups/:id', staff, one('followups'), (req, res) => {
+    const f = req.row, isAdmin = req.user.role === 'admin';
+    if (!isAdmin && f.assignee_id !== req.user.id) return res.status(403).send('This follow-up belongs to someone else.');
+    const who = isAdmin ? db.get('SELECT id FROM users WHERE id=?', int(req.body.assignee, 0, 1e9))?.id ?? null : f.assignee_id;
+    const status = ['open', 'done'].includes(req.body.do) ? req.body.do : f.status;
+    db.run('UPDATE followups SET assignee_id=?, note=?, status=?, closed_at=? WHERE id=?', who, text(req.body.note, 500), status, status === 'done' ? f.closed_at ?? now() : null, f.id);
+    go(res, f.status === 'done' ? '/followups?show=done' : '/followups', 'Saved.');
+  });
+
+  // ---------- Messages ----------
+  const audiences = () => [['all', 'Everyone'], ['status:member', 'Members'], ['status:visitor', 'Visitors'], ...db.all('SELECT id,name FROM groups ORDER BY name').map((g) => [`group:${g.id}`, `Group: ${g.name}`])];
+  function recipients(audience, channel) {
+    const [k, v] = audience.split(':');
+    const f = k === 'status' ? 'status=?' : k === 'group' ? 'group_id=?' : `status<>'inactive'`;
+    return db.all(`SELECT * FROM people WHERE consent=1 AND ${channel === 'email' ? 'email' : 'phone'} IS NOT NULL AND ${f}`, ...(k === 'all' ? [] : [k === 'group' ? +v : v]));
+  }
+  app.get('/messages', admin, (req, res) => {
+    const rows = db.all(`SELECT c.*, count(m.id) n, sum(m.status='sent') sent, sum(m.status='failed') failed, sum(m.status='queued') queued, sum(m.status='test') test
+      FROM campaigns c LEFT JOIN messages m ON m.campaign_id=c.id GROUP BY c.id ORDER BY c.id DESC LIMIT 100`);
+    const auto = db.all(`SELECT m.*, p.name FROM messages m JOIN people p ON p.id=m.person_id WHERE campaign_id IS NULL ORDER BY m.id DESC LIMIT 30`);
+    page(req, res, 'Messages', h`<div class="head"><h1>Messages</h1><a class="btn" href="/messages/new">New announcement</a></div>
+      <section><h2>Announcements</h2>${table(['Message', 'By', 'When', 'People', 'Handed to provider', 'Failed'], rows.map((c) => [h`<a href="/messages/${c.id}">${c.body.slice(0, 70)}${c.body.length > 70 ? '…' : ''}</a>`, chName[c.channel], when(req, c.send_at), c.n, c.test ? 'Test only' : c.sent ?? 0, c.failed ?? 0]), 'No announcements yet.')}</section>
+      <section><h2>Automatic messages</h2>${table(['Person', 'Message', 'When', 'Status'], auto.map((m) => [h`<a href="/people/${m.person_id}">${m.name}</a>`, m.body, when(req, m.send_at), MSG_STATUS[m.status]]), 'Welcome and “we miss you” messages appear here.')}</section>`);
+  });
+  const compose = (req, b) => h`<form method="post" action="/messages/preview" class="narrow">${field('Send by', select('channel', CHANNELS, b.channel))}${field('Send to', select('audience', audiences(), b.audience), 'Only people who agreed to messages are included.')}
+    ${field('Email subject', input('subject', b.subject ?? '', 'maxlength="150"'), 'Used for email only.')}${field('Message', h`<textarea name="body" rows="6" required maxlength="1500">${b.body ?? ''}</textarea>`, '{first_name}, {name} and {church} are filled in for each person.')}
+    ${field('Send at', input('send_at', b.send_at ?? '', 'type="datetime-local"'), 'Leave empty to send now.')}<button>Preview</button></form>`;
+  app.get('/messages/new', admin, (req, res) => {
+    const e = db.get('SELECT * FROM events WHERE id=?', int(req.query.event, 0, 1e9));
+    page(req, res, 'New announcement', h`<h1>New announcement</h1>${compose(req, e ? { subject: e.title, body: `Hi {first_name}, you're invited to ${e.title} on ${when(req, e.starts_at)}${e.place && ` at ${e.place}`}. Details and RSVP: ${baseUrl}/e/${e.slug}` } : {})}`);
+  });
+  const readCampaign = (req) => {
+    const b = req.body, channel = need(chName[b.channel] && b.channel, 'Choose how to send it.'), audience = need(audiences().find(([a]) => a === b.audience), 'Choose who to send it to.');
+    const send_at = text(b.send_at) ? need(parseLocal(b.send_at, req.s.timezone), 'That send time isn’t valid.') : now();
+    const subject = text(b.subject, 150);
+    if (channel === 'email') need(subject, 'Add an email subject.');
+    return { channel, audience: audience[0], label: audience[1], subject, body: need(text(b.body, 1500), 'Write a message.'), send_at };
+  };
+  app.post('/messages/preview', admin, (req, res) => {
+    const c = readCampaign(req), to = recipients(c.audience, c.channel), first = to[0];
+    const sample = first ? c.body.replaceAll('{first_name}', first.name.split(/\s+/)[0]).replaceAll('{name}', first.name).replaceAll('{church}', req.s.church_name) : c.body;
+    // SMS is billed per part: 160 plain characters, or 70 once any special character is used.
+    const plain = /^[\x20-\x7E\n\r£¥èéùìòÇØøÅåÆæßÉÄÖÑÜ§¿äöñüà€]*$/.test(sample) && !sample.includes('`');
+    const segs = plain ? (sample.length <= 160 ? 1 : Math.ceil(sample.length / 153)) : (sample.length <= 70 ? 1 : Math.ceil(sample.length / 67));
+    const hidden = Object.entries({ channel: c.channel, audience: c.audience, subject: c.subject, body: c.body, send_at: text(req.body.send_at) }).map(([k, v]) => h`<input type="hidden" name="${k}" value="${v}">`);
+    page(req, res, 'Check and send', h`<h1>Check and send</h1><p>${chName[c.channel]} to <b>${to.length} ${to.length === 1 ? 'person' : 'people'}</b> (${c.label}), ${text(req.body.send_at) ? when(req, c.send_at) : 'now'}.</p>
+      <blockquote class="bubble">${sample}</blockquote>
+      ${c.channel === 'sms' && h`<p class="muted">About ${segs} SMS part${segs > 1 ? 's' : ''} each, roughly ${segs * to.length} in total.${!plain && ' Curly quotes, emoji and some letters make SMS cost more.'}</p>`}
+      <form method="post" action="/messages">${hidden}<input type="hidden" name="nonce" value="${token(12)}"><div class="actions"><button${!to.length && raw(' disabled')}>${text(req.body.send_at) ? 'Schedule' : 'Send'} to ${to.length} ${to.length === 1 ? 'person' : 'people'}</button></div></form>
+      <details><summary>Change it</summary>${compose(req, { ...c, send_at: text(req.body.send_at) })}</details>`);
+  });
+  app.post('/messages', admin, (req, res) => {
+    const c = readCampaign(req), nonce = need(text(req.body.nonce), 'Preview the message first.');
+    const again = db.get('SELECT id FROM campaigns WHERE nonce=?', nonce);
+    if (again) return go(res, `/messages/${again.id}`);
+    const id = db.tx(() => {
+      const id = db.run('INSERT INTO campaigns(nonce,channel,audience,subject,body,send_at,created_at) VALUES(?,?,?,?,?,?,?)', nonce, c.channel, c.label, c.subject, c.body, c.send_at, now()).lastInsertRowid;
+      for (const p of recipients(c.audience, c.channel)) core.queue(p, { kind: 'announcement', channel: c.channel, subject: c.subject, body: c.body, sendAt: c.send_at, campaignId: id });
+      return id;
+    });
+    go(res, `/messages/${id}`, c.send_at > now() ? 'Scheduled.' : 'Sending has started. Refresh to see progress.');
+  });
+  app.get('/messages/:id', admin, one('campaigns'), (req, res) => {
+    const c = req.row, counts = Object.fromEntries(db.all('SELECT status, count(*) n FROM messages WHERE campaign_id=? GROUP BY status', c.id).map((r) => [r.status, r.n]));
+    const failed = db.all(`SELECT m.*, p.name FROM messages m JOIN people p ON p.id=m.person_id WHERE campaign_id=? AND m.status='failed' LIMIT 200`, c.id);
+    page(req, res, 'Announcement', h`<h1>Announcement</h1><p>${chName[c.channel]} to ${c.audience}, ${when(req, c.send_at)}</p><blockquote class="bubble">${c.body}</blockquote>
+      <div class="tiles">${Object.entries(counts).map(([k, n]) => h`<div class="tile"><b>${n}</b><span>${MSG_STATUS[k]}</span></div>`)}</div>
+      <div class="actions">${counts.queued && h`<form method="post" action="/messages/${c.id}/cancel"><button class="quiet">Cancel the ${counts.queued} waiting</button></form>`}${counts.failed && h`<form method="post" action="/messages/${c.id}/retry"><button>Retry ${counts.failed} failed</button></form>`}</div>
+      ${failed.length > 0 && h`<h2>Failed</h2>${table(['Person', 'Reason'], failed.map((m) => [m.name, m.error]))}`}`);
+  });
+  app.post('/messages/:id/cancel', admin, one('campaigns'), (req, res) => { db.run(`UPDATE messages SET status='cancelled' WHERE campaign_id=? AND status='queued'`, req.row.id); go(res, `/messages/${req.row.id}`, 'Cancelled.'); });
+  app.post('/messages/:id/retry', admin, one('campaigns'), (req, res) => { db.run(`UPDATE messages SET status='queued', error='', send_at=? WHERE campaign_id=? AND status='failed'`, now(), req.row.id); go(res, `/messages/${req.row.id}`, 'Trying again.'); });
+
+  // ---------- Events ----------
+  const readEvent = (req) => [need(text(req.body.title, 120), 'Enter a title.'), text(req.body.details, 3000), text(req.body.place, 150), need(parseLocal(req.body.starts, req.s.timezone), 'Choose a date and time.')];
+  const eventForm = (req, e) => h`<form method="post" class="narrow">${field('Title', input('title', e.title, 'required maxlength="120"'))}${field('Starts', input('starts', e.starts_at ? wallInput(req, e.starts_at) : '', 'type="datetime-local" required'))}${field('Place', input('place', e.place))}${field('Details', h`<textarea name="details" rows="5">${e.details}</textarea>`)}<button>Save event</button></form>`;
+  app.get('/events', admin, (req, res) => {
+    const rows = db.all('SELECT e.*, (SELECT coalesce(sum(1+guests),0) FROM rsvps WHERE event_id=e.id) n FROM events e ORDER BY starts_at DESC');
+    page(req, res, 'Events', h`<div class="head"><h1>Events</h1><a class="btn" href="/events/new">Add event</a></div>${table(['Event', 'When', 'Place', 'Coming'], rows.map((e) => [h`<a href="/events/${e.id}">${e.title}</a>`, when(req, e.starts_at), e.place || '–', e.n]), 'No events yet. Add one to get a page you can share.')}`);
+  });
+  app.get('/events/new', admin, (req, res) => page(req, res, 'Add event', h`<h1>Add event</h1>${eventForm(req, { title: '', place: '', details: '' })}`));
+  app.post('/events/new', admin, (req, res) => {
+    const e = readEvent(req), slug = `${e[0].toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event'}-${token(3).toLowerCase()}`;
+    go(res, `/events/${db.run('INSERT INTO events(title,details,place,starts_at,slug) VALUES(?,?,?,?,?)', ...e, slug).lastInsertRowid}`, 'Event saved. Share it below.');
+  });
+  app.get('/events/:id', admin, one('events'), (req, res) => {
+    const e = req.row, url = `${baseUrl}/e/${e.slug}`, rs = db.all('SELECT * FROM rsvps WHERE event_id=? ORDER BY at DESC', e.id);
+    const blurb = `${e.title}, ${when(req, e.starts_at)}${e.place && `, ${e.place}`}\n${url}`, ext = raw('target="_blank" rel="noopener noreferrer"');
+    page(req, res, e.title, h`<div class="head"><h1>${e.title}</h1><a class="btn quiet" href="/e/${e.slug}">Open public page</a></div>
+      <section><h2>Share</h2><p class="actions"><a class="btn" href="/messages/new?event=${e.id}">Announce to church</a><a class="btn quiet" ${ext} href="https://wa.me/?text=${encodeURIComponent(blurb)}">WhatsApp</a><a class="btn quiet" ${ext} href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}">Facebook</a><button class="quiet" data-copy="${url}">Copy link</button></p></section>
+      <div class="cols"><section><h2>Details</h2>${eventForm(req, e)}<form method="post" action="/events/${e.id}/delete" data-confirm="Delete this event and its replies?"><button class="link danger">Delete event</button></form></section>
+      <section><h2>${rs.reduce((n, r) => n + 1 + r.guests, 0)} coming</h2>${table(['Name', 'Phone', 'Guests'], rs.map((r) => [r.name, r.phone, r.guests]), 'No replies yet.')}</section></div>`);
+  });
+  app.post('/events/:id', admin, one('events'), (req, res) => { db.run('UPDATE events SET title=?,details=?,place=?,starts_at=? WHERE id=?', ...readEvent(req), req.row.id); go(res, `/events/${req.row.id}`, 'Saved.'); });
+  app.post('/events/:id/delete', admin, one('events'), (req, res) => { db.run('DELETE FROM events WHERE id=?', req.row.id); go(res, '/events', 'Event deleted.'); });
+  const bySlug = (req, res, next) => { req.row = db.get('SELECT * FROM events WHERE slug=?', req.params.slug); req.row ? next() : res.status(404).send('This event is no longer available.'); };
+  app.get('/e/:slug', bySlug, (req, res) => {
+    const e = req.row, line = `${when(req, e.starts_at, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}${e.place && `, ${e.place}`}`;
+    pub(req, res, e.title, h`<h1>${e.title}</h1><p><b>${line}</b></p><p class="pre">${e.details}</p>
+      ${e.starts_at > now() - DAY / 2 ? h`<h2>Are you coming?</h2><form method="post">${field('Name', input('name', '', 'required maxlength="80" autocomplete="name"'))}${field('Phone', input('phone', '', 'type="tel" required autocomplete="tel"'))}${field('Extra guests', input('guests', '0', 'type="number" min="0" max="20"'))}<button>I’m coming</button></form>` : h`<p class="empty">This event has passed.</p>`}`,
+      h`<meta property="og:title" content="${e.title}"><meta property="og:description" content="${line}"><meta property="og:url" content="${baseUrl}/e/${e.slug}"><meta property="og:type" content="website">`);
+  });
+  app.post('/e/:slug', limit(200, 10), bySlug, (req, res) => {
+    const phone = need(phoneOf(req), 'That phone number isn’t valid.');
+    db.run('INSERT INTO rsvps VALUES(?,?,?,?,?) ON CONFLICT(event_id,phone) DO UPDATE SET name=excluded.name, guests=excluded.guests, at=excluded.at', req.row.id, phone, need(text(req.body.name, 80), 'Enter your name.'), int(req.body.guests, 0, 20), now());
+    pub(req, res, 'See you there', h`<div class="tick-big" aria-hidden="true">✓</div><h1>See you there!</h1><p>${req.row.title}, ${when(req, req.row.starts_at)}</p>`);
+  });
+
+  // ---------- Settings ----------
+  app.get('/settings', admin, (req, res) => {
+    const s = req.s, users = db.all('SELECT * FROM users ORDER BY name'), leaders = [['', 'No leader'], ...users.map((u) => [u.id, u.name])];
+    const del = (what, id, msg) => h`<form method="post" action="/settings/${what}/${id}/delete" data-confirm="${msg}"><button class="link danger">Remove</button></form>`;
+    page(req, res, 'Settings', h`<h1>Settings</h1>
+      <section><h2>Weekly services</h2>${table(['Service', 'When', 'Minutes', ''], db.all('SELECT * FROM schedules ORDER BY weekday,time').map((x) => [x.name, `${DAYS[x.weekday]} ${x.time}`, x.minutes, del('schedules', x.id, 'Remove this weekly service? Past attendance is kept.')]), 'Add the services you hold every week. Check-in then opens by itself.')}
+        <form method="post" action="/settings/schedules" class="row">${field('Name', input('name', '', 'required placeholder="Sunday service"'))}${field('Day', select('weekday', DAYS.map((d, i) => [i, d])))}${field('Starts', input('time', '09:00', 'type="time" required'))}${field('Minutes', input('minutes', '150', 'type="number" min="15" max="1440" required'))}<button>Add</button></form></section>
+      <section><h2>Groups</h2><p>New follow-ups go to the leader of the person’s group.</p>${table(['Group', 'Leader', ''], db.all('SELECT * FROM groups ORDER BY name').map((g) => [g.name, h`<form method="post" action="/settings/groups/${g.id}" class="inline">${select('leader_id', leaders, g.leader_id, 'aria-label="Leader"')}<button class="quiet">Save</button></form>`, del('groups', g.id, 'Remove this group? Its people are kept.')]), 'No groups yet.')}
+        <form method="post" action="/settings/groups" class="row">${field('Name', input('name', '', 'required placeholder="Youth"'))}${field('Leader', select('leader_id', leaders))}<button>Add</button></form></section>
+      <section><h2>Team</h2><p>Leaders only see the follow-ups given to them.</p>${table(['Name', 'Email', 'Role', ''], users.map((u) => [u.name, u.email, u.role === 'admin' ? 'Admin' : 'Leader', u.id !== req.user.id ? del('users', u.id, `Remove ${u.name}’s account?`) : 'You']))}
+        <form method="post" action="/settings/users" class="row">${field('Name', input('name', '', 'required'))}${field('Email', input('email', '', 'type="email" required autocomplete="off"'))}${field('Password', input('password', '', 'type="password" minlength="10" required autocomplete="new-password"'))}${field('Role', select('role', [['leader', 'Leader'], ['admin', 'Admin']]))}<button>Add</button></form></section>
+      <section><h2>Church and automatic messages</h2><form method="post" class="narrow">${field('Church name', input('church_name', s.church_name, 'required maxlength="80"'))}${field('Country code', input('country_code', s.country_code, 'required inputmode="numeric" pattern="[1-9][0-9]{0,2}"'), 'For example 233 for Ghana, 234 for Nigeria, 44 for the UK, 1 for the US.')}
+        ${field('Time zone', select('timezone', Intl.supportedValuesOf('timeZone').concat(['UTC', s.timezone]).filter((x, i, a) => a.indexOf(x) === i).sort().map((x) => [x, x]), s.timezone))}
+        ${field('Send automatic messages by', select('auto_channel', CHANNELS.slice(0, 2), s.auto_channel))}${check('welcome_on', s.welcome_on === '1', 'Welcome first-timers')}${field('Welcome message', h`<textarea name="welcome_text" rows="3">${s.welcome_text}</textarea>`)}
+        ${field('Follow up after how many missed weeks', input('absent_weeks', s.absent_weeks, 'type="number" min="1" max="26" required'))}${check('absent_on', s.absent_on === '1', 'Also message people who are missing, at 9:00 the next morning')}${field('“We miss you” message', h`<textarea name="absent_text" rows="3">${s.absent_text}</textarea>`)}<button>Save settings</button></form></section>
+      <section><h2>Connections</h2><p>Keep these addresses private: anyone who has them can record attendance.</p>${field('Incoming texts (check in by sending HERE)', input('x', `${baseUrl}/webhooks/inbound/${s.webhook_secret}`, 'readonly'))}${field('Door counter', input('x', `${baseUrl}/webhooks/headcount/${s.webhook_secret}`, 'readonly'), 'The counter should POST {"count": 214}, the total so far.')}</section>`);
+  });
+  app.post('/settings', admin, (req, res) => {
+    const b = req.body;
+    const v = { church_name: need(text(b.church_name, 80), 'Enter the church name.'), country_code: need(/^[1-9]\d{0,2}$/.test(b.country_code) && b.country_code, 'That country code isn’t valid.'), absent_weeks: int(b.absent_weeks, 1, 26, 3),
+      auto_channel: b.auto_channel === 'whatsapp' ? 'whatsapp' : 'sms', welcome_on: b.welcome_on === '1' ? 1 : 0, absent_on: b.absent_on === '1' ? 1 : 0, welcome_text: need(text(b.welcome_text, 600), 'Write a welcome message.'), absent_text: need(text(b.absent_text, 600), 'Write a “we miss you” message.') };
+    try { new Intl.DateTimeFormat('en', { timeZone: need(text(b.timezone), 'Choose a time zone.') }); } catch { throw new Bad('That time zone isn’t valid.'); }
+    db.tx(() => {
+      for (const [k, x] of Object.entries({ ...v, timezone: b.timezone })) db.set(k, x);
+      // Future services were placed using the old zone, so plan them again.
+      if (b.timezone !== req.s.timezone) replan();
+    });
+    core.planServices(); go(res, '/settings', 'Saved.');
+  });
+  const replan = (id = null) => db.run('DELETE FROM services WHERE schedule_id IS NOT NULL AND (? IS NULL OR schedule_id=?) AND starts_at>? AND NOT EXISTS(SELECT 1 FROM attendance WHERE service_id=services.id)', id, id, now());
+  app.post('/settings/schedules', admin, (req, res) => {
+    const b = req.body;
+    db.run('INSERT INTO schedules(name,weekday,time,minutes) VALUES(?,?,?,?)', need(text(b.name, 80), 'Enter a name.'), int(b.weekday, 0, 6), need(/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time) && b.time, 'Choose a time.'), int(b.minutes, 15, 1440, 120));
+    core.planServices(); go(res, '/settings', 'Weekly service added.');
+  });
+  app.post('/settings/groups', admin, (req, res) => {
+    const name = need(text(req.body.name, 80), 'Enter a name.'); need(!db.get('SELECT 1 FROM groups WHERE name=?', name), 'That group already exists.');
+    db.run('INSERT INTO groups(name,leader_id) VALUES(?,?)', name, leaderId(req)); go(res, '/settings', 'Group added.');
+  });
+  const leaderId = (req) => db.get('SELECT id FROM users WHERE id=?', int(req.body.leader_id, 0, 1e9))?.id ?? null;
+  app.post('/settings/groups/:id', admin, one('groups'), (req, res) => { db.run('UPDATE groups SET leader_id=? WHERE id=?', leaderId(req), req.row.id); go(res, '/settings', 'Leader saved.'); });
+  app.post('/settings/users', admin, (req, res) => { saveUser(req.body, req.body.role === 'admin' ? 'admin' : 'leader'); go(res, '/settings', 'Account added.'); });
+  app.post('/settings/schedules/:id/delete', admin, one('schedules'), (req, res) => { db.tx(() => { replan(req.row.id); db.run('DELETE FROM schedules WHERE id=?', req.row.id); }); go(res, '/settings', 'Removed.'); });
+  app.post('/settings/groups/:id/delete', admin, one('groups'), (req, res) => { db.run('DELETE FROM groups WHERE id=?', req.row.id); go(res, '/settings', 'Removed.'); });
+  app.post('/settings/users/:id/delete', admin, one('users'), (req, res) => { need(req.row.id !== req.user.id, 'You can’t remove your own account.'); db.run('DELETE FROM users WHERE id=?', req.row.id); go(res, '/settings', 'Removed.'); });
+
+  app.use((req, res) => res.status(404).send('Page not found.'));
+  app.use((err, req, res, next) => {
+    if (!(err instanceof Bad) && !(err.status < 500)) console.error(err);
+    const msg = err instanceof Bad ? err.message : err.status === 413 ? 'That file is too large.' : 'Something went wrong. Please try again.';
+    res.status(err instanceof Bad ? 400 : err.status ?? 500);
+    pub({ s: db.settings() }, res, 'Please check', h`<h1>Please check</h1><p role="alert">${msg}</p><p><button data-back>Go back</button></p>`);
+  });
+  return app;
+}

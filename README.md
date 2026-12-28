@@ -1,0 +1,55 @@
+# Church follow-up app
+
+People check in with their phone number. The app records attendance, welcomes first-timers, notices who has been missing, sends announcements and shares events.
+
+## Try it with made-up people
+
+Needs Node 22.13 or newer.
+
+    npm ci
+    npm run demo
+
+Open http://localhost:3000 and sign in with `admin@example.com` / `demo-password`. Nothing is saved or sent.
+
+## Run it for your church
+
+    npm ci
+    cp .env.example .env    # set BASE_URL to your real address
+    npm start
+
+1. Open `/setup` and enter the setup code shown in the log.
+2. In **Settings**, check the country code and time zone (they start as Ghana), then add your weekly services.
+3. In **People**, import your list from a CSV file.
+4. In **Services**, print the QR poster. It never changes.
+
+Phones need to reach the app over the internet, so host it on a server with HTTPS. `deploy/nginx.conf` is a starting point, and there is a `Dockerfile` (mount a volume at `/data`). Run one copy of the app only.
+
+**Back up the data** while the app is stopped by copying the whole `data` folder, or while running with `sqlite3 data/church.db ".backup backup.db"`.
+
+## How attendance works
+
+- Check-in opens an hour before each service and closes when it ends.
+- **QR code:** a new phone enters its number once. After that, scanning checks the person in without typing.
+- **Tablet:** open `/checkin?kiosk=1` at the door.
+- **Text or WhatsApp:** people send `HERE` (or `HERE Ama Mensah` the first time). Point your provider's incoming-message webhook at the address in Settings.
+- **Door counter or camera:** it can post its total to the address in Settings. This gives a headcount, not names.
+
+The QR code can be opened anywhere, so someone could check in from home. Comparing with a door count helps show this.
+
+Someone is flagged after missing the chosen number of weeks in a row. Services where nobody checked in are ignored. People who have never checked in are not flagged.
+
+## Sending messages
+
+Until a provider is set in `.env`, messages are recorded as "Test only, not sent".
+
+- **SMS:** Twilio or Africa's Talking.
+- **WhatsApp:** Twilio, with an approved template that contains `{{1}}` where the message goes.
+- **Email:** any SMTP server.
+
+Only people who agreed to messages receive them. Emails include a stop link. For SMS and WhatsApp, replying `STOP` works once the incoming webhook is connected; otherwise untick the person's consent by hand.
+
+"Handed to provider" means the provider accepted the message, not that it reached the phone.
+
+## Tests
+
+    npm test
