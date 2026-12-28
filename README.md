@@ -32,7 +32,7 @@ Set these in Netlify under **Project configuration > Environment variables**, th
 | `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` | SMS through Africa's Talking |
 | `SMTP_URL`, `EMAIL_FROM` | Email, e.g. `smtps://user:password@smtp.example.com` |
 
-First time: open `/setup` on your site and enter the setup code from the **Server** log in Netlify. Then check the time zone, add your weekly services, import your people and print the QR poster.
+First time: open `/setup` on your site and create the admin account. Do this before you make the site public: the first person to open that page becomes the admin. Then check the time zone, add your weekly services, import your people and print the QR poster.
 
 Deploy previews can contain a copy of the real data. Keep them private.
 

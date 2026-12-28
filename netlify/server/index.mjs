@@ -11,7 +11,6 @@ if (!baseUrl) throw new Error('Set BASE_URL to the address of this site.');
 
 const db = openDb(getDatabase().pool);
 await db.init();
-if (!await db.get('SELECT 1 FROM users LIMIT 1')) console.log(`First-time setup: open ${baseUrl}/setup and enter this code: ${(await db.settings()).setup_code}`);
 
 const core = makeCore(db, {
   senders: makeSenders(), baseUrl,

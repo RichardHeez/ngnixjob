@@ -102,7 +102,6 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.get('/setup', async (req, res) => {
     if (await anyUser()) return res.redirect(303, '/login');
     pub(req, res, 'Set up', h`<h1>Set up F8Manage</h1><form method="post">
-      ${field('Setup code', input('code', '', 'required autocomplete="off"'), 'Shown in the server log when the app starts.')}
       ${field('Church name', input('church', '', 'required'))}${countryField('Country', req.s.country, 'Sets the usual phone code and time zone.')}${field('Your name', input('name', '', 'required autocomplete="name"'))}
       ${field('Email', input('email', '', 'type="email" required autocomplete="username"'))}
       ${field('Password', input('password', '', 'type="password" minlength="10" required autocomplete="new-password"'), 'At least 10 characters.')}
@@ -110,7 +109,6 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   });
   app.post('/setup', limit(10, 15), async (req, res) => {
     if (await anyUser()) return res.redirect(303, '/login');
-    need(req.s.setup_code && text(req.body.code) === req.s.setup_code, 'That setup code is not right. Check the server log.');
     const id = await saveUser(req.body, 'admin');
     await db.set('church_name', need(text(req.body.church, 80), 'Enter your church name.'));
     const country = chosen(req);

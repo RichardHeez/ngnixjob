@@ -58,8 +58,8 @@ export function openDb(pool) {
       return { ...DEFAULTS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) };
     },
     set: (k, v) => db.run('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v)),
-    /** Create this install's secrets the first time it runs. */
-    init: () => db.run('INSERT INTO settings VALUES(?,?),(?,?) ON CONFLICT DO NOTHING', 'webhook_secret', token(), 'setup_code', token(9)),
+    /** Create this install's secret the first time it runs. */
+    init: () => db.run('INSERT INTO settings VALUES(?,?) ON CONFLICT DO NOTHING', 'webhook_secret', token()),
   };
   return db;
 }

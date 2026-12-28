@@ -16,8 +16,8 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   }; };
   const admin = client(), leader = client(), guest = client();
   const acct = { church: 'Grace', country: 'GH', name: 'Ad', email: 'a@x.org', password: 'long-password' };
-  assert.equal((await admin('/setup', { ...acct, code: 'no' })).status, 400);
-  assert.equal((await admin('/setup', { ...acct, code: (await db.settings()).setup_code })).to, '/settings');
+  assert.equal((await admin('/setup', acct)).to, '/settings');
+  await guest('/setup', { ...acct, email: 'b@x.org' }); assert.equal((await db.get('SELECT count(*) AS n FROM users')).n, 1); // only the first person can
   assert.equal((await guest('/people')).to, '/login');
   await admin('/settings/users', { name: 'Le', email: 'l@x.org', password: 'long-password', role: 'leader' });
   await leader('/login', { email: 'l@x.org', password: 'long-password' });
