@@ -55,11 +55,18 @@ test('every spreadsheet version and contact file becomes the same list', () => {
   // Excel 95: the library writes accents as "_", so put the real Windows letter back before reading.
   const old = XLSX.write(book, { type: 'buffer', bookType: 'biff5' }); old[old.indexOf('Andr_') + 4] = 0xE9;
   assert.equal(readTable(asCsv(`base64:${old.toString('base64')}`))[1][0], 'André');
-  const cards = 'BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Maes;Andr=C3=\r\n=A9\r\nTEL;HOME:02 123 45 67\r\nTEL;CELL:0470 12 34 56\r\nEND:VCARD\r\nBEGIN:VCARD\nVERSION:4.0\nFN:Ama Men\n sah\nitem1.TEL;TYPE=cell;VALUE=uri:tel:+32470000001\nEMAIL:a@x.be\nEND:VCARD';
-  assert.deepEqual(readTable(asCsv(cards)), [['name', 'phone', 'email'], ['André Maes', '0470 12 34 56', ''], ['Ama Mensah', '+32470000001', 'a@x.be']]);
+  const cards = 'BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Maes;Andr=C3=\r\n=A9\r\nTEL;HOME:02 123 45 67\r\nTEL;CELL:0470 12 34 56\r\nEND:VCARD\r\nBEGIN:VCARD\nVERSION:4.0\nFN:Ama Men\n sah\nitem1.TEL;TYPE=cell;VALUE=uri:tel:+32470000001\nEMAIL:a@x.be\nADR;TYPE=home:;;Kerkstraat 1;Brussel;;1000;Belgium\nEND:VCARD';
+  assert.deepEqual(readTable(asCsv(cards)), [['name', 'phone', 'email', 'address'], ['André Maes', '0470 12 34 56', '', ''], ['Ama Mensah', '+32470000001', 'a@x.be', 'Kerkstraat 1, 1000 Brussel']]);
   const g = guessPeople(['Voornaam', 'Achternaam', 'GSM-nummer', 'E-mail', 'Celgroep']);
   assert.deepEqual([g.first, g.last, g.phone, g.email, g.groups, g.name], [0, 1, 2, 3, 4, -1]);
   assert.equal(guessPeople(['Nom', 'Téléphone']).name, 0);
   const a = guessPeople(['Naam', 'E-mailadres', 'Adres', 'Postcode', 'Gemeente']); assert.deepEqual([a.email, a.address, a.postcode, a.city], [1, 2, 3, 4]);
   assert.deepEqual([guessPeople(['Adresse e-mail', 'Adresse']).email, guessPeople(['Adresse e-mail', 'Adresse']).address], [0, 1]);
+});
+test('Google and Outlook contact exports find the right columns', () => {
+  const pick = (head) => { const c = guessPeople(head); return ['first', 'last', 'email', 'phone', 'address', 'postcode', 'city'].map((k) => head[c[k]] ?? null); };
+  assert.deepEqual(pick(['First Name', 'Middle Name', 'Last Name', 'Phonetic First Name', 'Nickname', 'Notes', 'Labels', 'E-mail 1 - Label', 'E-mail 1 - Value', 'Phone 1 - Label', 'Phone 1 - Value', 'Address 1 - Label', 'Address 1 - Formatted', 'Address 1 - Street', 'Address 1 - City']),
+    ['First Name', 'Last Name', 'E-mail 1 - Value', 'Phone 1 - Value', 'Address 1 - Formatted', null, null]);
+  assert.deepEqual(pick(['First Name', 'Last Name', 'E-mail Address', 'E-mail Type', "Assistant's Phone", 'Home Phone', 'Business Phone', 'Mobile Phone', 'Home Street', 'Home City', 'Home Postal Code', 'Business Street']),
+    ['First Name', 'Last Name', 'E-mail Address', 'Mobile Phone', 'Home Street', 'Home Postal Code', 'Home City']);
 });

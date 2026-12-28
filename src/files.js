@@ -38,15 +38,16 @@ function contactRows(text) {
     let v = m[3];
     if (/quoted-printable/i.test(m[2])) v = Buffer.from(v.replace(/=([0-9A-F]{2})|[^]/gi, (x, hex) => (hex ? x : [...Buffer.from(x)].map((b) => `=${b.toString(16).padStart(2, '0')}`).join(''))).replaceAll('=', ''), 'hex').toString();
     v = v.replace(/\\n/gi, ' ').replace(/\\(.)/g, '$1').trim();
-    if (key === 'BEGIN') c = { name: '', n: '', phone: '', email: '' };
+    if (key === 'BEGIN') c = { name: '', n: '', phone: '', email: '', address: '' };
     else if (!c) continue;
     else if (key === 'FN') c.name = v;
     else if (key === 'N') { const [last = '', first = ''] = v.split(';'); c.n = `${first} ${last}`.trim(); }
     else if (key === 'TEL') { if (!c.phone || /cell|mobile/i.test(m[2])) c.phone = v.replace(/^tel:/i, ''); }
     else if (key === 'EMAIL') c.email ||= v;
-    else if (key === 'END') { rows.push([c.name || c.n, c.phone, c.email]); c = null; }
+    else if (key === 'ADR') { const [, , street = '', town = '', , code = ''] = v.split(';'); c.address ||= [street.trim(), `${code} ${town}`.trim()].filter(Boolean).join(', '); }
+    else if (key === 'END') { rows.push([c.name || c.n, c.phone, c.email, c.address]); c = null; }
   }
-  return [['name', 'phone', 'email'], ...rows];
+  return [['name', 'phone', 'email', 'address'], ...rows];
 }
 
 const quote = (v) => (/[",\n\r]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
@@ -73,19 +74,26 @@ export const PEOPLE_COLUMNS = {
   name: ['Full name', /^(full name|name|display name|volledige naam|naam|nom complet|nom et prenom|member|lid|membre)$/],
   first: ['First name', /^(first name|firstname|given name|voornaam|prenom)$/],
   last: ['Last name', /^(last name|lastname|surname|family name|achternaam|familienaam|nom|nom de famille)$/],
-  phone: ['Phone', /mobile|mobiel|gsm|cell ?phone|portable|phone|telefoon|telephone|whatsapp|^(tel|nummer|number)\b/],
+  phone: ['Phone', /mobile|mobiel|gsm|cell ?phone|portable|phone(?!tic)|telefoon|telephone|whatsapp|^(tel|nummer|number)\b/],
   email: ['Email', /e ?mail|courriel/],
   address: ['Address', /^(home |full |volledig )?(address|adress?e?|street|straat|rue)\b/],
-  postcode: ['Postcode', /^(post ?code|postal code|zip( code)?|code postal)$/],
-  city: ['Town', /^(city|town|stad|gemeente|plaats|woonplaats|ville|commune|localite)$/],
+  postcode: ['Postcode', /^(home )?(post ?code|postal code|zip( code)?|code postal)$/],
+  city: ['Town', /^(home )?(city|town|stad|gemeente|plaats|woonplaats|ville|commune|localite)$/],
   status: ['Status', /^(status|statut|membership|lidmaatschap)/],
   groups: ['Groups', /^(groups?|groep(en)?|groupes?|cell( groups?)?|cel(groep)?|cellule|ministry|department)$/],
   roles: ['Roles', /^(roles?|rol(len)?|functie|fonction|position)$/],
   notes: ['Notes', /^(notes?|notities|opmerking(en)?|remarques?|comments?)$/],
 };
+const MOBILE = /mobile|mobiel|gsm|cell ?phone|portable/;
+/** Google puts a "Label" or "Type" column before each value; those never hold the value itself. */
+const headings = (head) => head.map((x) => { const s = plain(x); return / (label|type)$/.test(s) ? '' : s; });
+/** Every column with a personal phone number, mobiles first. Outlook has a dozen. */
+export const phoneColumns = (head) => headings(head).map((n, i) => [n, i]).filter(([n]) => PEOPLE_COLUMNS.phone[1].test(n) && !/assistant|company|callback|fax/.test(n))
+  .sort((a, b) => MOBILE.test(b[0]) - MOBILE.test(a[0])).map(([, i]) => i);
 export function guessPeople(head) {
-  const names = head.map(plain), used = new Set();
+  const names = headings(head), used = new Set();
   const cols = Object.fromEntries(Object.entries(PEOPLE_COLUMNS).map(([k, [, re]]) => { const i = names.findIndex((n, j) => !used.has(j) && re.test(n)); used.add(i); return [k, i]; }));
+  cols.phone = phoneColumns(head)[0] ?? -1;
   // French files use "Nom" for the surname when "Prénom" is there, and for the whole name otherwise.
   if (cols.name < 0 && cols.first < 0) { cols.name = cols.last; cols.last = -1; }
   return cols;

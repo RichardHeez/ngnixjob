@@ -157,6 +157,9 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   await admin(ev, { ...party, checkin: '' }); assert.match((await late('/checkin')).body, /isn’t open/);
   await admin(`${ev}/delete`, {}); assert.equal((await db.get(`SELECT count(*) AS n FROM attendance a JOIN services s ON s.id=a.service_id WHERE s.name='Concert'`)).n, 1);
   c.t = SUN;
+  // An Outlook export: no mobile number, so the home number is used.
+  const out = 'First Name,Last Name,Mobile Phone,Home Phone,Home Street,Home City,Home Postal Code\nYaa,Boateng,,0302 123 456,"Main St 1\nFlat 2",Accra,GA1\n';
+  assert.match((await admin('/people/import', { csv: out })).body, /Yaa Boateng<\/td><td>\+233302123456<\/td><td>–<\/td><td>Main St 1, Flat 2, GA1 Accra/);
   await admin(`/people/${kofi}/delete`, {});
   assert.deepEqual(await db.get('SELECT count(*) AS n, max(payer) AS payer, max(iban) AS iban FROM gifts WHERE cents IN (102050,1000)'), { n: 2, payer: '', iban: '' });
   assert.equal((await guest(`/webhooks/tick/${secret}`, {})).status, 202);

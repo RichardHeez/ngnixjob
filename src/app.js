@@ -5,7 +5,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { token } from './db.js';
 import { h, raw, sha, hashPassword, checkPassword, parseLocal, localMs, fmt, parseCsv, csvCell } from './lib.js';
 import { COUNTRIES, isCountry, countryName, normalPhone, phoneCountry, showPhone, zonesOf } from './countries.js';
-import { asCsv, readTable, guessPeople, statusOf, PEOPLE_COLUMNS } from './files.js';
+import { asCsv, readTable, guessPeople, phoneColumns, statusOf, PEOPLE_COLUMNS } from './files.js';
 import { fillText } from './core.js';
 import { normalIban, showIban } from './giving.js';
 import { givingPages } from './giving-pages.js';
@@ -295,7 +295,8 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     const rows = await db.all(`SELECT p.*, (SELECT string_agg(g.name, '; ' ORDER BY g.name) FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.person_id=p.id) AS grp, (SELECT string_agg(r.name, '; ' ORDER BY r.name) FROM person_roles x JOIN church_roles r ON r.id=x.role_id WHERE x.person_id=p.id) AS roles FROM people p ORDER BY p.name`);
     res.attachment('people.csv').type('text/csv').send([['name', 'phone', 'email', 'address', 'status', 'group', 'roles', 'messages', 'notes'], ...rows.map((p) => [p.name, p.phone, p.email, p.address, p.status, p.grp, p.roles, p.consent ? 'yes' : 'no', p.notes])].map((r) => r.map(csvCell).join(',')).join('\r\n'));
   });
-  app.get('/people/import', admin, async (req, res) => page(req, res, 'Import people', h`<h1>Import people</h1><p>Use an export from another church app, a spreadsheet, or your phone’s contacts. Excel (new and old), OpenDocument, CSV and contact files (vCard) all work. You check the columns before anything is saved.</p>
+  app.get('/people/import', admin, async (req, res) => page(req, res, 'Import people', h`<h1>Import people</h1><p>Use an export from another church app, a spreadsheet, or your contacts from Google, Outlook, Hotmail, Yahoo or your phone. Excel (new and old), OpenDocument, CSV and contact files (vCard) all work. You check the columns before anything is saved.</p>
+    <details><summary>How to get your contacts file</summary><ul><li><b>Google or Gmail:</b> open contacts.google.com on a computer, choose Export, then Google CSV.</li><li><b>Hotmail, Outlook or Live:</b> open People on outlook.com, choose Manage contacts, then Export.</li><li><b>iPhone or iCloud:</b> open Contacts on icloud.com, select the people, then Export vCard.</li><li><b>Android:</b> open Contacts, then look for Export in its settings.</li><li><b>Yahoo:</b> open Contacts, then look for Export.</li></ul><p>Remove anyone who isn’t part of your church before you import.</p></details>
     <form method="post" class="narrow">${filePicker('.csv,.tsv,.txt,.xlsx,.xls,.xlsb,.xlsm,.ods,.vcf')}${field('Or paste a list here', h`<textarea name="csv" id="csv" rows="6" required></textarea>`, 'The first row must have headings.')}<button>Next: check columns</button></form>`));
   const readList = (req) => {
     let csv; try { csv = asCsv(req.body.csv); } catch { throw new Bad('We couldn’t open that file. If it has a password, remove it and try again.'); }
@@ -305,14 +306,16 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     return { csv, head, rows };
   };
   const cut = (v) => v.split(/[;|]/).map((x) => x.trim().slice(0, 80)).filter(Boolean);
-  const readRow = (req, cols) => (r, i) => {
+  const readRow = (req, cols, head) => (r, i) => {
     const at = (k, max = 200) => (cols[k] >= 0 ? r[cols[k]] ?? '' : '').trim().slice(0, max);
+    // The chosen phone column first, then the file's other phone columns.
+    const phones = cols.phone >= 0 ? [cols.phone, ...phoneColumns(head)].map((c) => r[c] ?? '') : [];
     // Keep the first valid number when a cell holds several.
-    const phone = at('phone').split(/[;,|]| \/ |:::/).map((x) => phoneOf(req, x)).find(Boolean) ?? null;
-    return { row: i + 2, name: (at('name') || `${at('first')} ${at('last')}`.trim()).slice(0, 80), phone, email: emailOf(at('email')), address: [at('address'), `${at('postcode')} ${at('city')}`.trim()].filter(Boolean).join(', ').slice(0, 200), status: statusOf(at('status')), groups: cut(at('groups')), roles: cut(at('roles')), notes: at('notes', 2000) };
+    const phone = phones.join(';').split(/[;,|]| \/ |:::/).map((x) => phoneOf(req, x)).find(Boolean) ?? null;
+    return { row: i + 2, name: (at('name') || `${at('first')} ${at('last')}`.trim()).slice(0, 80), phone, email: emailOf(at('email')), address: [at('address').replace(/\s*\n\s*/g, ', '), `${at('postcode')} ${at('city')}`.trim()].filter(Boolean).join(', ').slice(0, 200), status: statusOf(at('status')), groups: cut(at('groups')), roles: cut(at('roles')), notes: at('notes', 2000) };
   };
   app.post('/people/import', admin, async (req, res) => {
-    const { csv, head, rows } = readList(req), cols = guessPeople(head), sample = rows.slice(0, 5).map(readRow(req, cols));
+    const { csv, head, rows } = readList(req), cols = guessPeople(head), sample = rows.slice(0, 5).map(readRow(req, cols, head));
     const options = [[-1, 'Not in the file'], ...head.map((n, i) => [i, n || `Column ${i + 1}`])];
     page(req, res, 'Check columns', h`<h1>Check columns</h1><p>${rows.length} ${rows.length === 1 ? 'row' : 'rows'} found. This is how the first ones will be saved:</p>
       <section>${table(['Name', 'Phone', 'Email', 'Address', 'Status', 'Groups', 'Roles'], sample.map((p) => [p.name || 'Missing', p.phone ?? '–', p.email ?? '–', p.address || '–', Object.fromEntries(STATUSES)[p.status], p.groups.join(', ') || '–', p.roles.join(', ') || '–']))}</section>
@@ -323,7 +326,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.post('/people/import/save', admin, async (req, res) => {
     const { head, rows } = readList(req), cols = Object.fromEntries(Object.keys(PEOPLE_COLUMNS).map((k) => [k, int(req.body[k], -1, head.length - 1)]));
     need(cols.name >= 0 || cols.first >= 0 || cols.last >= 0, 'Choose the column with the names.');
-    const all = rows.map(readRow(req, cols)), good = all.filter((p) => p.name && (p.phone || p.email)), bad = all.filter((p) => !p.name || !(p.phone || p.email));
+    const all = rows.map(readRow(req, cols, head)), good = all.filter((p) => p.name && (p.phone || p.email)), bad = all.filter((p) => !p.name || !(p.phone || p.email));
     const there = await core.importPeople(good, req.body.consent === '1');
     const list = (x) => `${x.slice(0, 15).map((p) => p.row).join(', ')}${x.length > 15 ? '…' : ''}`;
     go(res, '/people', `${good.length - there.length} added.${there.length ? ` ${there.length} already saved.` : ''}${bad.length ? ` ${bad.length} skipped, with no name or no valid phone or email: rows ${list(bad)}.` : ''}`);
