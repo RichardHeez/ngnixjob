@@ -64,6 +64,13 @@ Someone is flagged after missing the chosen number of weeks in a row. Services w
 
 A private feed with posts, photos, comments and likes, for the whole church or one group. Members join with a personal link: create it on their page, or send everyone theirs with `{community_link}` in an announcement. A phone number alone never signs anyone in. Admins can pin, delete and handle reports. Setting a person to Inactive closes their access.
 
+- **Prayer:** a request goes to the admins only, unless the person shares it with everyone. They can hide their name from other members. Requests can be marked as answered.
+- **Devotionals:** admins write them, with a link to an audio or video sermon if there is one, and can prepare them for a later date.
+
+## Birthdays
+
+Add them on a person's page or with an import. Home shows the next two weeks. In **Settings** you can switch on a birthday message, sent at 9:00 to people who agreed to messages. Members don't see each other's birthdays.
+
 ## Giving
 
 Admins and treasurers can open **Giving**. Leaders cannot.
@@ -71,6 +78,8 @@ Admins and treasurers can open **Giving**. Leaders cannot.
 1. In **Settings**, add the church's IBAN.
 2. Give each person their own reference (on their Giving page), or send it to everyone with an announcement that contains `{iban}` and `{giving_reference}`.
 3. Export transactions from your bank as CSV or Excel and use **Import bank file**. Repeating dates is safe.
+
+**Giving > Pledges** holds pledge drives, such as a building fund. Members pledge under **Community > My pledges** and see only their own. A bank transfer counts when its message contains the drive's name; for other gifts, choose the drive on the gift.
 
 A transfer is linked by its reference, then by a bank account linked before. Anything else waits under **Transfers to link**. Matching names are only suggested, never linked without a person checking.
 

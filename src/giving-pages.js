@@ -3,6 +3,7 @@ import { h, raw, csvCell, localMs } from './lib.js';
 import { field, input, select, check, table, filePicker } from './views.js';
 import { personPicker } from './picker.js';
 import { asCsv } from './files.js';
+import { pledgePages } from './pledge-pages.js';
 import { KINDS, METHODS, reference, showIban, paymentQr, parseCents, parseDay, nameKey, readBankFile, readGifts } from './giving.js';
 
 const KIND = Object.fromEntries(KINDS);
@@ -21,6 +22,7 @@ export function givingPages(app, { db, only, page, go, need, text, int, now }) {
   };
   const yearForm = async (req, y) => h`<form class="filters">${select('year', await years(req, y), y, 'aria-label="Year"')}<button class="quiet">Show</button></form>`;
   const { names, personField, personOf } = personPicker(db, { need, text });
+  const { driveField, driveOf } = pledgePages(app, { db, staff, page, go, need, text, int, now, names, personField, personOf });
   const kindOf = (req) => (KIND[req.body.kind] ? req.body.kind : 'offering');
   const giftRow = (req) => (g) => [showDay(g.day), g.person_id ? h`<a href="/giving/person/${g.person_id}">${g.name}</a>` : g.payer || 'Not linked', KIND[g.kind], METHODS[g.method], money(req, g.cents), h`<a href="/giving/gift/${g.id}">Edit</a>`];
   const GIFT_HEADS = ['Date', 'From', 'For', 'How', 'Amount', ''];
@@ -32,7 +34,7 @@ export function givingPages(app, { db, only, page, go, need, text, int, now }) {
     const loose = (await db.get('SELECT count(*) AS n FROM gifts WHERE person_id IS NULL AND ignored=0 AND payer||iban<>\'\'')).n;
     const latest = await db.all('SELECT g.*, p.name FROM gifts g LEFT JOIN people p ON p.id=g.person_id WHERE ignored=0 AND day BETWEEN ? AND ? ORDER BY day DESC, g.id DESC LIMIT 50', ...span(y));
     const months = MONTHS.map((n, i) => [n, `${y}-${String(i + 1).padStart(2, '0')}`]).filter(([, m]) => of(m));
-    page(req, res, 'Giving', h`<div class="head"><h1>Giving</h1><div class="actions"><a class="btn quiet" href="/giving/people?year=${y}">By person</a><a class="btn quiet" href="/giving.csv?year=${y}">Export</a><a class="btn quiet" href="/giving/new">Add cash gift</a><a class="btn" href="/giving/import">Import bank file</a></div></div>
+    page(req, res, 'Giving', h`<div class="head"><h1>Giving</h1><div class="actions"><a class="btn quiet" href="/giving/people?year=${y}">By person</a><a class="btn quiet" href="/giving/pledges">Pledges</a><a class="btn quiet" href="/giving.csv?year=${y}">Export</a><a class="btn quiet" href="/giving/new">Add cash gift</a><a class="btn" href="/giving/import">Import bank file</a></div></div>
       ${await yearForm(req, y)}
       <div class="tiles"><div class="tile"><b>${money(req, of())}</b><span>Given in ${y}</span></div>${y === month.slice(0, 4) && h`<div class="tile"><b>${money(req, of(month))}</b><span>This month</span></div>`}
       <a class="tile" href="/giving/unlinked"><b>${loose}</b><span>Transfers to link to a person</span></a></div>
@@ -77,24 +79,24 @@ export function givingPages(app, { db, only, page, go, need, text, int, now }) {
     const { list } = await names();
     page(req, res, 'Add cash gift', h`<h1>Add cash gift</h1>${list}<form method="post" class="narrow">${personField()}<p class="muted">Leave empty for the collection plate or an anonymous gift.</p>
       ${field('Amount', input('amount', '', 'inputmode="decimal" required placeholder="25,00"'))}${field('Date', input('day', today(req), 'type="date" required'))}${field('For', select('kind', KINDS, 'offering'))}
-      ${field('How', select('method', [['cash', 'Cash'], ['other', 'Other']]))}<button>Save gift</button></form>`);
+      ${field('How', select('method', [['cash', 'Cash'], ['other', 'Other']]))}${await driveField()}<button>Save gift</button></form>`);
   });
   const amountOf = (req) => { const c = parseCents(req.body.amount); return need(c > 0 && c < 1e11 && c, 'Enter an amount above zero.'); };
   app.post('/giving/new', staff, async (req, res) => {
     const p = await personOf(req);
-    await db.run('INSERT INTO gifts(person_id,cents,day,kind,method,created_at) VALUES(?,?,?,?,?,?)', p?.id ?? null, amountOf(req), need(parseDay(req.body.day), 'Choose a date.'), kindOf(req), req.body.method === 'other' ? 'other' : 'cash', now());
+    await db.run('INSERT INTO gifts(person_id,cents,day,kind,method,created_at,drive_id) VALUES(?,?,?,?,?,?,?)', p?.id ?? null, amountOf(req), need(parseDay(req.body.day), 'Choose a date.'), kindOf(req), req.body.method === 'other' ? 'other' : 'cash', now(), await driveOf(req));
     go(res, '/giving/new', `Saved${p ? ` for ${p.name}` : ''}. Add another, or go back to Giving.`);
   });
   const gift = async (req, res, next) => { req.gift = await db.get('SELECT g.*, p.name FROM gifts g LEFT JOIN people p ON p.id=g.person_id WHERE g.id=?', int(req.params.id, 0, 1e9)); req.gift ? next() : res.status(404).send('Not found.'); };
   app.get('/giving/gift/:id', staff, gift, async (req, res) => {
     const g = req.gift, { list } = await names();
     page(req, res, 'Gift', h`<h1>${money(req, g.cents)}, ${showDay(g.day)}</h1>${g.method === 'bank' && h`<p>${g.payer} ${g.iban && showIban(g.iban)}<br>${g.message}</p>`}${list}
-      <form method="post" class="narrow">${personField(g.name ? `${g.name} #${g.person_id}` : '')}${field('For', select('kind', KINDS, g.kind))}${check('ignored', g.ignored, 'Not a gift (leave out of all totals)')}<button>Save</button></form>
+      <form method="post" class="narrow">${personField(g.name ? `${g.name} #${g.person_id}` : '')}${field('For', select('kind', KINDS, g.kind))}${await driveField(g.drive_id)}${check('ignored', g.ignored, 'Not a gift (leave out of all totals)')}<button>Save</button></form>
       ${!g.bank_key && h`<form method="post" action="/giving/gift/${g.id}/delete" data-confirm="Delete this gift?"><button class="link danger">Delete gift</button></form>`}`);
   });
   app.post('/giving/gift/:id', staff, gift, async (req, res) => {
     const p = await personOf(req);
-    await db.run('UPDATE gifts SET person_id=?, kind=?, ignored=? WHERE id=?', p?.id ?? null, kindOf(req), req.body.ignored === '1' ? 1 : 0, req.gift.id);
+    await db.run('UPDATE gifts SET person_id=?, kind=?, ignored=?, drive_id=? WHERE id=?', p?.id ?? null, kindOf(req), req.body.ignored === '1' ? 1 : 0, await driveOf(req, req.gift.drive_id), req.gift.id);
     go(res, '/giving', 'Gift updated.');
   });
   app.post('/giving/gift/:id/delete', staff, gift, async (req, res) => {
@@ -148,8 +150,9 @@ export function givingPages(app, { db, only, page, go, need, text, int, now }) {
     need(columns.day >= 0 && columns.amount >= 0, 'Choose the date and amount columns.');
     const { gifts, unreadable } = readGifts(file, columns, { kind: defaultKind(req), ownIban: req.s.iban });
     // The person's own reference wins; otherwise use the account we remember.
-    const added = await db.all(`INSERT INTO gifts(person_id,cents,day,kind,method,payer,iban,message,bank_key,created_at)
-      SELECT coalesce(p.id,b.person_id), x.cents, x.day, x.kind, 'bank', x.payer, x.iban, x.message, x.bank_key, ?::bigint
+    const added = await db.all(`INSERT INTO gifts(person_id,cents,day,kind,method,payer,iban,message,bank_key,created_at,drive_id)
+      SELECT coalesce(p.id,b.person_id), x.cents, x.day, x.kind, 'bank', x.payer, x.iban, x.message, x.bank_key, ?::bigint,
+        (SELECT id FROM drives WHERE closed=0 AND length(name)>3 AND strpos(lower(x.message), lower(name))>0 ORDER BY length(name) DESC LIMIT 1)
       FROM json_to_recordset(?::json) AS x(cents bigint, day text, kind text, payer text, iban text, message text, bank_key text, ref int)
       LEFT JOIN people p ON p.id=x.ref LEFT JOIN bank_accounts b ON b.iban=x.iban AND x.iban<>''
       ON CONFLICT DO NOTHING RETURNING person_id`, now(), JSON.stringify(gifts));

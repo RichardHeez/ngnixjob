@@ -8,6 +8,7 @@ import { COUNTRIES, isCountry, countryName, normalPhone, phoneCountry, showPhone
 import { asCsv, readTable, guessPeople, phoneColumns, statusOf, PEOPLE_COLUMNS } from './files.js';
 import { fillText } from './core.js';
 import { normalIban, showIban } from './giving.js';
+import { MONTHS, birthdayOf, parseBirthday, monthFirst, showBirthday, upcoming } from './birthdays.js';
 import { givingPages } from './giving-pages.js';
 import { reportPages } from './report-pages.js';
 import { communityPages } from './community-pages.js';
@@ -91,6 +92,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   const only = (...roles) => (req, res, next) => staff(req, res, () => (roles.includes(req.user.role) ? next() : req.path === '/' ? res.redirect(303, HOME[req.user.role]) : res.status(403).send('Your account can’t open this page.')));
   const admin = only('admin');
   const when = (req, ms, o) => fmt(ms, req.s.timezone, o);
+  const todayOf = (req) => new Date(localMs(now(), req.s.timezone)).toISOString().slice(0, 10);
   const wallInput = (req, ms) => new Date(localMs(ms, req.s.timezone)).toISOString().slice(0, 16);
 
   // ---------- Sign in ----------
@@ -251,7 +253,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
 
   const { rolesOf, meetingsOf } = groupPages(app, { db, core, only, page, go, need, text, int });
 
-  const { accessOf } = communityPages(app, { db, core, page, pub, go, need, text, int, limit, cookie, phoneOf, phoneFields, only, when, background });
+  const { accessOf, prayersOf } = communityPages(app, { db, core, page, pub, go, need, text, int, limit, cookie, phoneOf, phoneFields, only, when, background });
 
   reportPages(app, { db, only, page, text, int, now });
 
@@ -262,15 +264,18 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
       FROM services s WHERE cancelled=0 AND starts_at<=? ORDER BY starts_at DESC LIMIT 12`, now())).reverse()
       .map((r) => ({ ...r, date: when(req, r.starts_at, { day: 'numeric', month: 'short', year: 'numeric' }), short: when(req, r.starts_at, { day: 'numeric', month: 'short' }) }));
     const n = async (sql, ...a) => (await db.get(sql, ...a)).n;
-    const live = await core.currentService(), last = past.at(-1);
+    const live = await core.currentService(), last = past.at(-1), today = todayOf(req);
+    const parties = upcoming(await db.all(`SELECT id,name,phone,birthday,birth_year FROM people WHERE birthday<>'' AND status<>'inactive' ORDER BY lower(name)`), today, 14);
     const tiles = [
       [last?.total ?? 0, last ? `At ${last.name}, ${last.short}` : 'No services yet', '/services'],
       [await n('SELECT count(*) n FROM attendance WHERE first_time=1 AND at>?', now() - 30 * DAY), 'First-timers in 30 days', '/people?status=visitor'],
       [await n(`SELECT count(*) n FROM followups WHERE status='open'`), 'People to follow up', '/followups'],
       [await n('SELECT count(*) n FROM people WHERE consent=1'), 'Agreed to messages', '/messages/new'],
+      [await n('SELECT count(*) n FROM prayers WHERE answered=0'), 'Open prayer requests', '/community/prayer'],
     ];
     page(req, res, 'Home', h`${live && h`<section class="live"><div><strong>${live.name}: check-in is open</strong><p>${await n('SELECT coalesce(sum(1+guests),0) n FROM attendance WHERE service_id=?', live.id)} here so far${live.headcount != null && `, ${live.headcount} counted at the door`}</p></div><a class="btn" href="/services/${live.id}">See who’s here</a></section>`}
       <h1>Home</h1><div class="tiles">${tiles.map(([v, t, u]) => h`<a class="tile" href="${u}"><b>${v}</b><span>${t}</span></a>`)}</div>
+      <section><h2>Birthdays in the next two weeks</h2>${table(['Name', 'Date', 'Turns', ''], parties.map((p) => [h`<a href="/people/${p.id}">${p.name}</a>`, p.on === today ? h`<span class="tag">Today</span>` : `${+p.on.slice(8)} ${MONTHS[+p.on.slice(5, 7) - 1]}`, p.turns ?? '–', p.phone ? h`<a target="_blank" rel="noopener noreferrer" href="https://wa.me/${p.phone.slice(1)}?text=${encodeURIComponent(`Happy birthday, ${p.name.split(' ')[0]}!`)}">WhatsApp</a>` : '']), 'None. Add birthdays on people’s pages, or import them.')}</section>
       <section><h2>People at recent services</h2>${attendanceChart(past)}
       ${past.length > 0 && h`<details><summary>Show as a table</summary>${table(['Service', 'Date', 'Checked in', 'Door count', 'First-timers'], past.toReversed().map((r) => [r.name, r.date, r.total, r.headcount ?? '–', r.firsts]))}</details>`}</section>`);
   });
@@ -294,7 +299,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   });
   app.get('/people.csv', admin, async (req, res) => {
     const rows = await db.all(`SELECT p.*, (SELECT string_agg(g.name, '; ' ORDER BY g.name) FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.person_id=p.id) AS grp, (SELECT string_agg(r.name, '; ' ORDER BY r.name) FROM person_roles x JOIN church_roles r ON r.id=x.role_id WHERE x.person_id=p.id) AS roles FROM people p ORDER BY p.name`);
-    res.attachment('people.csv').type('text/csv').send([['name', 'phone', 'email', 'address', 'status', 'group', 'roles', 'messages', 'notes'], ...rows.map((p) => [p.name, p.phone, p.email, p.address, p.status, p.grp, p.roles, p.consent ? 'yes' : 'no', p.notes])].map((r) => r.map(csvCell).join(',')).join('\r\n'));
+    res.attachment('people.csv').type('text/csv').send([['name', 'phone', 'email', 'address', 'status', 'group', 'roles', 'birthday', 'messages', 'notes'], ...rows.map((p) => [p.name, p.phone, p.email, p.address, p.status, p.grp, p.roles, p.birthday && (p.birth_year ? `${p.birth_year}-${p.birthday}` : showBirthday(p)), p.consent ? 'yes' : 'no', p.notes])].map((r) => r.map(csvCell).join(',')).join('\r\n'));
   });
   app.get('/people/import', admin, async (req, res) => page(req, res, 'Import people', h`<h1>Import people</h1><p>Use an export from another church app, a spreadsheet, or your contacts from Google, Outlook, Hotmail, Yahoo or your phone. Excel (new and old), OpenDocument, CSV and contact files (vCard) all work. You check the columns before anything is saved.</p>
     <details><summary>How to get your contacts file</summary><ul><li><b>Google or Gmail:</b> open contacts.google.com on a computer, choose Export, then Google CSV.</li><li><b>Hotmail, Outlook or Live:</b> open People on outlook.com, choose Manage contacts, then Export.</li><li><b>iPhone or iCloud:</b> open Contacts on icloud.com, select the people, then Export vCard.</li><li><b>Android:</b> open Contacts, then look for Export in its settings.</li><li><b>Yahoo:</b> open Contacts, then look for Export.</li></ul><p>Remove anyone who isn’t part of your church before you import.</p></details>
@@ -307,19 +312,19 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     return { csv, head, rows };
   };
   const cut = (v) => v.split(/[;|]/).map((x) => x.trim().slice(0, 80)).filter(Boolean);
-  const readRow = (req, cols, head) => (r, i) => {
+  const readRow = (req, cols, head, rows) => { const today = todayOf(req), us = monthFirst(rows.map((r) => r[cols.birthday] ?? '')); return (r, i) => {
     const at = (k, max = 200) => (cols[k] >= 0 ? r[cols[k]] ?? '' : '').trim().slice(0, max);
     // The chosen phone column first, then the file's other phone columns.
     const phones = cols.phone >= 0 ? [cols.phone, ...phoneColumns(head)].map((c) => r[c] ?? '') : [];
     // Keep the first valid number when a cell holds several.
     const phone = phones.join(';').split(/[;,|]| \/ |:::/).map((x) => phoneOf(req, x)).find(Boolean) ?? null;
-    return { row: i + 2, name: (at('name') || `${at('first')} ${at('last')}`.trim()).slice(0, 80), phone, email: emailOf(at('email')), address: [at('address').replace(/\s*\n\s*/g, ', '), `${at('postcode')} ${at('city')}`.trim()].filter(Boolean).join(', ').slice(0, 200), status: statusOf(at('status')), groups: cut(at('groups')), roles: cut(at('roles')), notes: at('notes', 2000) };
-  };
+    return { row: i + 2, name: (at('name') || `${at('first')} ${at('last')}`.trim()).slice(0, 80), phone, email: emailOf(at('email')), address: [at('address').replace(/\s*\n\s*/g, ', '), `${at('postcode')} ${at('city')}`.trim()].filter(Boolean).join(', ').slice(0, 200), status: statusOf(at('status')), groups: cut(at('groups')), roles: cut(at('roles')), notes: at('notes', 2000), ...(parseBirthday(at('birthday'), today, us) ?? { birthday: '', birth_year: null }), unread: Boolean(at('birthday')) };
+  }; };
   app.post('/people/import', admin, async (req, res) => {
-    const { csv, head, rows } = readList(req), cols = guessPeople(head), sample = rows.slice(0, 5).map(readRow(req, cols, head));
+    const { csv, head, rows } = readList(req), cols = guessPeople(head), sample = rows.slice(0, 5).map(readRow(req, cols, head, rows));
     const options = [[-1, 'Not in the file'], ...head.map((n, i) => [i, n || `Column ${i + 1}`])];
     page(req, res, 'Check columns', h`<h1>Check columns</h1><p>${rows.length} ${rows.length === 1 ? 'row' : 'rows'} found. This is how the first ones will be saved:</p>
-      <section>${table(['Name', 'Phone', 'Email', 'Address', 'Status', 'Groups', 'Roles'], sample.map((p) => [p.name || 'Missing', p.phone ?? '–', p.email ?? '–', p.address || '–', Object.fromEntries(STATUSES)[p.status], p.groups.join(', ') || '–', p.roles.join(', ') || '–']))}</section>
+      <section>${table(['Name', 'Phone', 'Email', 'Address', 'Birthday', 'Status', 'Groups', 'Roles'], sample.map((p) => [p.name || 'Missing', p.phone ?? '–', p.email ?? '–', p.address || '–', showBirthday(p) || '–', Object.fromEntries(STATUSES)[p.status], p.groups.join(', ') || '–', p.roles.join(', ') || '–']))}</section>
       <form method="post" action="/people/import/save" class="narrow"><textarea name="csv" hidden>${raw('\n')}${csv}</textarea>${Object.entries(PEOPLE_COLUMNS).map(([k, [label]]) => field(label, select(k, options, cols[k])))}
       ${countryField('Country of the phone numbers', req.s.country, 'Numbers that start with + or 00 keep their own country.')}${check('consent', false, 'Everyone on this list has agreed to receive messages from the church')}
       <p class="muted">People already saved are skipped, so importing twice is safe. Someone saved with only a name gets their phone and email when a later file has them. New groups and roles are created for you.</p><button>Import ${rows.length} ${rows.length === 1 ? 'person' : 'people'}</button></form>`);
@@ -327,13 +332,15 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.post('/people/import/save', admin, async (req, res) => {
     const { head, rows } = readList(req), cols = Object.fromEntries(Object.keys(PEOPLE_COLUMNS).map((k) => [k, int(req.body[k], -1, head.length - 1)]));
     need(cols.name >= 0 || cols.first >= 0 || cols.last >= 0, 'Choose the column with the names.');
-    const all = rows.map(readRow(req, cols, head)), good = all.filter((p) => p.name), bad = all.filter((p) => !p.name), bare = good.filter((p) => !p.phone && !p.email).length;
+    const all = rows.map(readRow(req, cols, head, rows)), odd = all.filter((p) => p.unread && !p.birthday).length, good = all.filter((p) => p.name), bad = all.filter((p) => !p.name), bare = good.filter((p) => !p.phone && !p.email).length;
     const { left, filled } = await core.importPeople(good, req.body.consent === '1');
     const list = (x) => `${x.slice(0, 15).map((p) => p.row).join(', ')}${x.length > 15 ? '…' : ''}`;
-    go(res, '/people', `${good.length - left.length - filled} added.${filled ? ` ${filled} completed with new details.` : ''}${left.length ? ` ${left.length} already saved.` : ''}${bare ? ` ${bare} in this file ${bare === 1 ? 'has' : 'have'} no valid phone or email. Add one so they can check in and get messages.` : ''}${bad.length ? ` ${bad.length} skipped, with no name: rows ${list(bad)}.` : ''}`);
+    go(res, '/people', `${good.length - left.length - filled} added.${filled ? ` ${filled} completed with new details.` : ''}${left.length ? ` ${left.length} already saved.` : ''}${bare ? ` ${bare} in this file ${bare === 1 ? 'has' : 'have'} no valid phone or email. Add one so they can check in and get messages.` : ''}${odd ? ` ${odd} birthdays couldn’t be read.` : ''}${bad.length ? ` ${bad.length} skipped, with no name: rows ${list(bad)}.` : ''}`);
   });
   const personForm = async (p, country) => { const groups = await groupOpts(), member = new Set((await db.all('SELECT group_id FROM group_members WHERE person_id=?', p.id ?? 0)).map((x) => x.group_id)); return h`<form method="post" class="narrow">${field('Full name', input('name', p.name, 'required maxlength="80"'))}${phoneFields(phoneCountry(p.phone) ?? country, 'Phone', p.phone ?? '', '')}
-    ${field('Email', input('email', p.email ?? '', 'type="email"'))}${field('Address', input('address', p.address ?? '', 'maxlength="200"'))}${field('Status', select('status', STATUSES, p.status))}${groups.length > 0 && h`<fieldset><legend>Groups</legend>${groups.map(([id, name]) => h`<label class="check"><input type="checkbox" name="groups" value="${id}"${member.has(id) && raw(' checked')}><span>${name}</span></label>`)}</fieldset>`}
+    ${field('Email', input('email', p.email ?? '', 'type="email"'))}${field('Address', input('address', p.address ?? '', 'maxlength="200"'))}
+    <fieldset><legend>Birthday</legend><div class="row birth">${field('Day', input('bday', p.birthday ? +p.birthday.slice(3) : '', 'type="number" min="1" max="31"'))}${field('Month', select('bmonth', [['', '–'], ...MONTHS.map((m, i) => [i + 1, m])], p.birthday ? +p.birthday.slice(0, 2) : ''))}${field('Year (optional)', input('byear', p.birth_year ?? '', 'type="number" min="1900" max="2100"'))}</div></fieldset>
+    ${field('Status', select('status', STATUSES, p.status))}${groups.length > 0 && h`<fieldset><legend>Groups</legend>${groups.map(([id, name]) => h`<label class="check"><input type="checkbox" name="groups" value="${id}"${member.has(id) && raw(' checked')}><span>${name}</span></label>`)}</fieldset>`}
     ${field('Notes', h`<textarea name="notes" rows="3">${p.notes}</textarea>`)}${check('consent', p.consent, 'Agreed to receive messages')}<button>Save</button></form>`; };
   const setGroups = async (id, list) => {
     await db.run('DELETE FROM group_members WHERE person_id=? AND group_id<>ALL(?::int[])', id, list);
@@ -343,7 +350,8 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     const b = req.body, phone = text(b.phone) ? need(phoneOf(req), 'That phone number isn’t valid.') : null, email = text(b.email) ? need(emailOf(b.email), 'That email isn’t valid.') : null;
     const dup = phone && await db.get('SELECT id,name FROM people WHERE phone=? AND id<>?', phone, int(req.params.id, 0, 1e9));
     need(!dup, `${dup?.name} already has that phone number.`);
-    return { name: need(text(b.name, 80), 'Enter a name.'), phone, email, address: text(b.address), status: STATUSES.some(([x]) => x === b.status) ? b.status : 'visitor', groups: ids(b.groups), consent: b.consent === '1' ? 1 : 0, notes: text(b.notes, 2000) };
+    const born = text(b.bday) || text(b.bmonth) || text(b.byear) ? need(birthdayOf(text(b.bday), text(b.bmonth), text(b.byear), todayOf(req)), 'That birthday isn’t valid. Fill in the day and month; the year is optional.') : { birthday: '', birth_year: null };
+    return { name: need(text(b.name, 80), 'Enter a name.'), phone, email, address: text(b.address), status: STATUSES.some(([x]) => x === b.status) ? b.status : 'visitor', groups: ids(b.groups), consent: b.consent === '1' ? 1 : 0, notes: text(b.notes, 2000), ...born };
   };
   app.get('/people/new', admin, async (req, res) => page(req, res, 'Add person', h`<h1>Add person</h1>${await personForm({ name: '', status: 'visitor', notes: '' }, req.s.country)}`));
   app.post('/people/new', admin, async (req, res) => {
@@ -358,12 +366,12 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     const msgs = await db.all('SELECT * FROM messages WHERE person_id=? ORDER BY id DESC LIMIT 10', p.id);
     page(req, res, p.name, h`<div class="head"><h1>${p.name}</h1><a class="btn quiet" href="/giving/person/${p.id}">Giving</a></div><div class="cols"><section><h2>Details</h2>${await personForm(p, req.s.country)}
       <form method="post" action="/people/${p.id}/delete" data-confirm="Delete ${p.name} and all their history? This can’t be undone."><button class="link danger">Delete person</button></form></section>
-      <div>${await rolesOf(p)}${await accessOf(p)}<section><h2>Attendance</h2>${table(['Service', 'Date', 'With them'], seen.map((x) => [x.name, when(req, x.starts_at), x.guests]), 'Hasn’t checked in yet.')}</section><section><h2>Group meetings</h2>${await meetingsOf(p)}</section>
+      <div>${await rolesOf(p)}${await accessOf(p)}<section><h2>Attendance</h2>${table(['Service', 'Date', 'With them'], seen.map((x) => [x.name, when(req, x.starts_at), x.guests]), 'Hasn’t checked in yet.')}</section><section><h2>Group meetings</h2>${await meetingsOf(p)}</section>${await prayersOf(req, p)}
       <section><h2>Messages</h2>${table(['Message', 'By', 'Status'], msgs.map((m) => [m.body, chName[m.channel], MSG_STATUS[m.status]]), 'No messages yet.')}</section></div></div>`);
   });
   app.post('/people/:id', admin, one('people'), async (req, res) => {
     const p = await readPerson(req);
-    await db.run('UPDATE people SET name=?,phone=?,email=?,address=?,status=?,consent=?,notes=? WHERE id=?', p.name, p.phone, p.email, p.address, p.status, p.consent, p.notes, req.row.id);
+    await db.run('UPDATE people SET name=?,phone=?,email=?,address=?,status=?,consent=?,notes=?,birthday=?,birth_year=? WHERE id=?', p.name, p.phone, p.email, p.address, p.status, p.consent, p.notes, p.birthday, p.birth_year, req.row.id);
     await setGroups(req.row.id, p.groups);
     if (!p.consent) await core.optOut(req.row.id);
     go(res, `/people/${req.row.id}`, 'Saved.');
@@ -451,8 +459,8 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     ${field('Email subject', input('subject', b.subject ?? '', 'maxlength="150"'), 'Used for email only.')}${field('Message', h`<textarea name="body" rows="6" required maxlength="1500">${b.body ?? ''}</textarea>`, '{first_name}, {name}, {church}, {iban}, {giving_reference} and {community_link} are filled in for each person.')}
     ${field('Send at', input('send_at', b.send_at ?? '', 'type="datetime-local"'), 'Leave empty to send now.')}<button>Preview</button></form>`;
   app.get('/messages/new', admin, async (req, res) => {
-    const e = await db.get('SELECT * FROM events WHERE id=?', int(req.query.event, 0, 1e9));
-    page(req, res, 'New announcement', h`<h1>New announcement</h1>${await compose(req, e ? { subject: e.title, body: `Hi {first_name}, you're invited to ${e.title} on ${when(req, e.starts_at)}${e.place && ` at ${e.place}`}. Details and RSVP: ${baseUrl}/e/${e.slug}` } : { audience: text(req.query.audience, 30) })}`);
+    const e = await db.get('SELECT * FROM events WHERE id=?', int(req.query.event, 0, 1e9)), d = await db.get('SELECT * FROM devotionals WHERE id=?', int(req.query.devotional, 0, 1e9));
+    page(req, res, 'New announcement', h`<h1>New announcement</h1>${await compose(req, e ? { subject: e.title, body: `Hi {first_name}, you're invited to ${e.title} on ${when(req, e.starts_at)}${e.place && ` at ${e.place}`}. Details and RSVP: ${baseUrl}/e/${e.slug}` } : d ? { subject: d.title, body: `Hi {first_name}, today's devotional is ready: ${d.title}${d.scripture && ` (${d.scripture})`}. Read it here: ${baseUrl}/community/devotionals/${d.id}` } : { audience: text(req.query.audience, 30) })}`);
   });
   const readCampaign = async (req) => {
     const b = req.body, channel = need(chName[b.channel] && b.channel, 'Choose how to send it.'), audience = need((await audiences()).find(([a]) => a === b.audience), 'Choose who to send it to.');
@@ -557,14 +565,14 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
         ${field('Church bank account (IBAN)', input('iban', s.iban && showIban(s.iban), 'autocomplete="off"'), 'Shown to givers, and used in their payment QR codes.')}${field('Name on that account', input('iban_name', s.iban_name, 'maxlength="70"'))}
         ${field('Currency', select('currency', Intl.supportedValuesOf('currency').map((c) => [c, c]), s.currency))}
         ${field('Send automatic messages by', select('auto_channel', CHANNELS.slice(0, 2), s.auto_channel))}${check('welcome_on', s.welcome_on === '1', 'Welcome first-timers')}${field('Welcome message', h`<textarea name="welcome_text" rows="3">${s.welcome_text}</textarea>`)}
-        ${field('Follow up after how many missed weeks', input('absent_weeks', s.absent_weeks, 'type="number" min="1" max="26" required'))}${check('absent_on', s.absent_on === '1', 'Also message people who are missing, at 9:00 the next morning')}${field('“We miss you” message', h`<textarea name="absent_text" rows="3">${s.absent_text}</textarea>`)}<button>Save settings</button></form></section>
+        ${field('Follow up after how many missed weeks', input('absent_weeks', s.absent_weeks, 'type="number" min="1" max="26" required'))}${check('absent_on', s.absent_on === '1', 'Also message people who are missing, at 9:00 the next morning')}${field('“We miss you” message', h`<textarea name="absent_text" rows="3">${s.absent_text}</textarea>`)}${check('birthday_on', s.birthday_on === '1', 'Send birthday wishes at 9:00 on the day')}${field('Birthday message', h`<textarea name="birthday_text" rows="3">${s.birthday_text}</textarea>`)}<button>Save settings</button></form></section>
       <section><h2>Connections</h2><p>Keep these addresses private: anyone who has them can record attendance.</p>${field('Incoming texts (check in by sending HERE)', input('x', `${baseUrl}/webhooks/inbound/${s.webhook_secret}`, 'readonly'))}${field('Door counter', input('x', `${baseUrl}/webhooks/headcount/${s.webhook_secret}`, 'readonly'), 'The counter should POST {"count": 214}, the total so far.')}</section>`);
   });
   app.post('/settings', admin, async (req, res) => {
     const b = req.body;
     const v = { iban: text(b.iban, 50) ? need(normalIban(b.iban), 'That IBAN isn’t valid. Check it for typing mistakes.') : '', iban_name: text(b.iban_name, 70), currency: Intl.supportedValuesOf('currency').includes(b.currency) ? b.currency : req.s.currency,
       church_name: need(text(b.church_name, 80), 'Enter the church name.'), country: need(isCountry(b.country) && b.country, 'Choose a country.'), absent_weeks: int(b.absent_weeks, 1, 26, 3),
-      auto_channel: b.auto_channel === 'whatsapp' ? 'whatsapp' : 'sms', welcome_on: b.welcome_on === '1' ? 1 : 0, absent_on: b.absent_on === '1' ? 1 : 0, welcome_text: need(text(b.welcome_text, 600), 'Write a welcome message.'), absent_text: need(text(b.absent_text, 600), 'Write a “we miss you” message.') };
+      auto_channel: b.auto_channel === 'whatsapp' ? 'whatsapp' : 'sms', welcome_on: b.welcome_on === '1' ? 1 : 0, absent_on: b.absent_on === '1' ? 1 : 0, welcome_text: need(text(b.welcome_text, 600), 'Write a welcome message.'), absent_text: need(text(b.absent_text, 600), 'Write a “we miss you” message.'), birthday_on: b.birthday_on === '1' ? 1 : 0, birthday_text: need(text(b.birthday_text, 600), 'Write a birthday message.') };
     try { new Intl.DateTimeFormat('en', { timeZone: need(text(b.timezone), 'Choose a time zone.') }); } catch { throw new Bad('That time zone isn’t valid.'); }
     // Choosing a new country moves the time zone with it, unless the admin picked one too.
     const timezone = v.country !== req.s.country && b.timezone === req.s.timezone ? zoneFor(v.country, b.timezone) : b.timezone;

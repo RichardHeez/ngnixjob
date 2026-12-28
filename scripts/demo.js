@@ -58,10 +58,16 @@ for (const [i, body, group] of [[3, 'Thank you to everyone who helped at the foo
   for (const p of people.slice(20, 23 + i)) await db.run('INSERT INTO likes(post_id,person_id) VALUES(?,?)', id, p.id);
   await db.run('INSERT INTO comments(post_id,person_id,body,created_at) VALUES(?,?,?,?)', id, people[5].id, 'Count me in.', real - 36e5);
 }
+for (const [i, p] of people.entries()) if (i % 2) await db.run('UPDATE people SET birthday=?, birth_year=? WHERE id=?', new Date(real + (i * 6 - 5) * DAY).toISOString().slice(5, 10), 1955 + i, p.id);
+for (const [i, body, shared, anon] of [[4, 'Please pray for my job interview on Friday.', 1, 0], [9, 'Pray for peace in our family.', 1, 1], [15, 'I would like to talk with a pastor.', 0, 0]]) await db.run('INSERT INTO prayers(person_id,body,shared,anonymous,created_at) VALUES(?,?,?,?,?)', people[i].id, body, shared, anon, real - i * 36e5);
+await db.run('INSERT INTO devotionals(day,title,scripture,body,link) VALUES(?,?,?,?,?)', isoDay(0), 'Peace that stays', 'John 14:27', 'Jesus gives a peace that does not depend on the day we are having.\n\nWhere do you need it today?', 'https://example.com/sermon');
+const fund = (await db.get('INSERT INTO drives(name,details,goal) VALUES(?,?,?) RETURNING id', 'Building fund', 'A new roof for the main hall.', 1000000)).id;
+for (const p of people.slice(0, 6)) await db.run('INSERT INTO pledges VALUES(?,?,?,?)', fund, p.id, 50000, real);
 const day = (n) => new Date(real - n * DAY).toISOString().slice(0, 10);
 for (let i = 0; i < 40; i++) await db.run('INSERT INTO gifts(person_id,cents,day,kind,method,payer,message,created_at) VALUES(?,?,?,?,?,?,?,?)',
   people[i % 14].id, 2000 + (i * 1700) % 15000, day(i * 4), i % 3 ? 'tithe' : 'offering', i % 4 ? 'bank' : 'cash', people[i % 14].name, i % 4 ? reference(people[i % 14].id) : '', real);
 await db.run(`INSERT INTO gifts(cents,day,kind,method,payer,iban,message,created_at) VALUES(7500,?,'tithe','bank','PEETERS LUCAS','BE71096123456769','Tiende',?)`, day(3), real);
+await db.run('UPDATE gifts SET drive_id=? WHERE id%4=0', fund);
 await core.tick();
 setInterval(() => core.tick().catch(console.error), 3000);
 makeApp(db, core).listen(port, () => console.log(`Demo at http://localhost:${port}  Sign in: admin@example.com / demo-password`));

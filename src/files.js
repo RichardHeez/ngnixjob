@@ -58,16 +58,17 @@ function contactRows(text) {
     let v = m[3];
     if (/quoted-printable/i.test(m[2])) v = Buffer.from(v.replace(/=([0-9A-F]{2})|[^]/gi, (x, hex) => (hex ? x : [...Buffer.from(x)].map((b) => `=${b.toString(16).padStart(2, '0')}`).join(''))).replaceAll('=', ''), 'hex').toString();
     v = v.replace(/\\n/gi, ' ').replace(/\\(.)/g, '$1').trim();
-    if (key === 'BEGIN') c = { name: '', n: '', phone: '', email: '', address: '' };
+    if (key === 'BEGIN') c = { name: '', n: '', phone: '', email: '', address: '', bday: '' };
     else if (!c) continue;
     else if (key === 'FN') c.name = v;
     else if (key === 'N') { const [last = '', first = ''] = v.split(';'); c.n = `${first} ${last}`.trim(); }
     else if (key === 'TEL') { if (!c.phone || /cell|mobile/i.test(m[2])) c.phone = v.replace(/^tel:/i, ''); }
     else if (key === 'EMAIL') c.email ||= v;
+    else if (key === 'BDAY') c.bday = v;
     else if (key === 'ADR') { const [, , street = '', town = '', , code = ''] = v.split(';'); c.address ||= [street.trim(), `${code} ${town}`.trim()].filter(Boolean).join(', '); }
-    else if (key === 'END') { rows.push([c.name || c.n, c.phone, c.email, c.address]); c = null; }
+    else if (key === 'END') { rows.push([c.name || c.n, c.phone, c.email, c.address, c.bday]); c = null; }
   }
-  return [['name', 'phone', 'email', 'address'], ...rows];
+  return [['name', 'phone', 'email', 'address', 'birthday'], ...rows];
 }
 
 const quote = (v) => (/[",\n\r]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
@@ -102,6 +103,7 @@ export const PEOPLE_COLUMNS = {
   status: ['Status', /^(status|statut|membership|lidmaatschap)/],
   groups: ['Groups', /^(groups?|groep(en)?|groupes?|cell( groups?)?|cel(groep)?|cellule|ministry|department)$/],
   roles: ['Roles', /^(roles?|rol(len)?|functie|fonction|position)$/],
+  birthday: ['Birthday', /^(birth ?da(y|te)|date of birth|dob|geboortedatum|verjaardag|date de naissance|anniversaire)\b/],
   notes: ['Notes', /^(notes?|notities|opmerking(en)?|remarques?|comments?)$/],
 };
 const MOBILE = /mobile|mobiel|gsm|cell ?phone|portable/;

@@ -1,6 +1,7 @@
 import { token } from './db.js';
 import { sha } from './lib.js';
 import { reference, showIban } from './giving.js';
+import { celebratedOn } from './birthdays.js';
 import { dayNumber, fromLocal, localMs } from './lib.js';
 
 const DAY = 864e5;
@@ -38,8 +39,8 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
       VALUES(?,?,?,(SELECT g.leader_id FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.person_id=? AND g.leader_id IS NOT NULL ORDER BY g.kind='cell' DESC, g.id LIMIT 1),?)`, person.id, kind, reason, person.id, now());
   }
 
-  const addPerson = (p) => db.get('INSERT INTO people(name,phone,email,address,status,consent,notes,token,created_at) VALUES(?,?,?,?,?,?,?,?,?) RETURNING *',
-    p.name, p.phone || null, p.email || null, p.address || '', p.status || 'visitor', p.consent ? 1 : 0, p.notes || '', token(), now());
+  const addPerson = (p) => db.get('INSERT INTO people(name,phone,email,address,status,consent,notes,token,created_at,birthday,birth_year) VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING *',
+    p.name, p.phone || null, p.email || null, p.address || '', p.status || 'visitor', p.consent ? 1 : 0, p.notes || '', token(), now(), p.birthday || '', p.birth_year ?? null);
 
   /**
    * Adds many people at once. Someone saved earlier with only a name gets their phone and email from the new file.
@@ -60,15 +61,15 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
         const [old, ...others] = names.get(nameOf(p)) ?? [];
         if (!old || others.length || incoming.get(nameOf(p)).length > 1 || old.phone || (p.phone && phones.has(p.phone))) continue;
         if (!(p.phone || p.email) || (old.email && (!p.phone || (p.email && p.email !== old.email)))) continue;
-        await db.run(`UPDATE people SET phone=?, email=coalesce(email,?), address=CASE WHEN address='' THEN ? ELSE address END, notes=CASE WHEN notes='' THEN ? ELSE notes END, consent=CASE WHEN email IS NULL AND ?::int=1 THEN 1 ELSE consent END WHERE id=?`,
-          p.phone, p.email, p.address ?? '', p.notes ?? '', consent ? 1 : 0, old.id);
+        await db.run(`UPDATE people SET phone=?, email=coalesce(email,?), address=CASE WHEN address='' THEN ? ELSE address END, notes=CASE WHEN notes='' THEN ? ELSE notes END, birth_year=CASE WHEN birthday='' THEN ? ELSE birth_year END, birthday=CASE WHEN birthday='' THEN ? ELSE birthday END, consent=CASE WHEN email IS NULL AND ?::int=1 THEN 1 ELSE consent END WHERE id=?`,
+          p.phone, p.email, p.address ?? '', p.notes ?? '', p.birth_year ?? null, p.birthday ?? '', consent ? 1 : 0, old.id);
         p.token = old.token; filled.push(p);
       }
       const known = (p) => !p.phone && !p.email && names.has(nameOf(p));
       const fresh = list.filter((p) => !filled.includes(p) && !known(p)).filter((p) => p.phone || (!seen.has(same(p)) && seen.add(same(p)))), json = JSON.stringify(fresh);
-      const added = await db.all(`INSERT INTO people(name,phone,email,address,status,notes,consent,token,created_at)
-        SELECT x.name, x.phone, x.email, x.address, x.status, x.notes, ?::int, x.token, ?::bigint
-        FROM json_to_recordset(?::json) AS x(name text, phone text, email text, address text, status text, notes text, token text)
+      const added = await db.all(`INSERT INTO people(name,phone,email,address,status,notes,birthday,birth_year,consent,token,created_at)
+        SELECT x.name, x.phone, x.email, x.address, x.status, x.notes, coalesce(x.birthday,''), x.birth_year, ?::int, x.token, ?::bigint
+        FROM json_to_recordset(?::json) AS x(name text, phone text, email text, address text, status text, notes text, birthday text, birth_year int, token text)
         ON CONFLICT DO NOTHING RETURNING token`, consent ? 1 : 0, now(), json);
       for (const [key, table, link] of [['groups', 'groups', 'group_members(group_id,person_id)'], ['roles', 'church_roles', 'person_roles(role_id,person_id)']]) {
         const pairs = JSON.stringify([...fresh, ...filled].flatMap((p) => p[key].map((name) => ({ name, token: p.token }))));
@@ -188,6 +189,20 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
     }
   }
 
+  /** Sends birthday wishes once a day, from 9:00. Returns when to look again. */
+  async function greetBirthdays() {
+    const s = await db.settings();
+    if (s.birthday_on !== '1') return null;
+    const local = localMs(now(), s.timezone), today = Math.floor(local / DAY), hour = (local % DAY) / 36e5, nine = (d) => fromLocal(d * DAY + 9 * 36e5, s.timezone);
+    if (hour < 9) return nine(today);
+    // Too late in the evening to text people. The stored day lets only one server copy send.
+    if (hour < 21 && await db.run(`INSERT INTO settings VALUES('birthdays_day',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE settings.value<>excluded.value`, String(today))) {
+      const people = await db.all(`SELECT * FROM people WHERE birthday=ANY(?::text[]) AND status<>'inactive'`, celebratedOn(new Date(local).toISOString().slice(0, 10)));
+      await queue(people, { kind: 'birthday', channel: s.auto_channel, body: s.birthday_text });
+    }
+    return nine(today + 1);
+  }
+
   async function sendDue() {
     const due = await db.all(`SELECT m.*, p.phone, p.email, p.consent FROM messages m JOIN people p ON p.id=m.person_id
       WHERE m.status='queued' AND m.send_at<=? ORDER BY m.send_at, m.id LIMIT 100`, now());
@@ -211,10 +226,11 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
     await db.run(`UPDATE messages SET status='failed', error='The app stopped while sending. It may or may not have been sent.' WHERE status='sending' AND sent_at<?`, now() - STUCK);
     await planServices();
     await processEnded();
+    const birthdays = await greetBirthdays();
     while (await sendDue() === 100);
     const { due } = await db.get(`SELECT least((SELECT min(send_at) FROM messages WHERE status='queued'),
       (SELECT min(sent_at)+?::bigint FROM messages WHERE status='sending'),
-      (SELECT min(ends_at)+1000 FROM services WHERE processed=0 AND cancelled=0)) AS due`, STUCK + 1000);
+      (SELECT min(ends_at)+1000 FROM services WHERE processed=0 AND cancelled=0), ?::bigint) AS due`, STUCK + 1000, birthdays);
     await onNextDue(due);
   }
   let running = null, again = false;

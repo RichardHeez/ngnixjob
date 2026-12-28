@@ -1,6 +1,8 @@
 import { token } from './db.js';
 import { h, raw, sha } from './lib.js';
 import { field, input, select } from './views.js';
+import { areas, prayerPages } from './prayer-pages.js';
+import { myPledges } from './pledge-pages.js';
 
 const DAY = 864e5, SHOW = 20, MAX_PHOTO = 1.5e6;
 /** Web addresses in what people write become links. */
@@ -65,6 +67,11 @@ export function communityPages(app, { db, core, page, pub, go, need, text, int, 
     return h`<section><h2>Community</h2><p>${n ? `Signed in on ${n} ${n === 1 ? 'device' : 'devices'}.` : 'Hasn’t joined yet.'}</p><div class="actions"><form method="post" action="/people/${p.id}/invite"><button class="quiet">Create personal link</button></form>${n > 0 && h`<form method="post" action="/people/${p.id}/signout" data-confirm="Sign ${p.name} out of the community?"><button class="link danger">Sign out everywhere</button></form>`}</div></section>`;
   };
 
+  // These come first: /community/:id below would catch their addresses.
+  const who = (req) => `who:${req.me.person_id ?? ''}|${req.me.user_id ?? ''}`;
+  const { prayersOf } = prayerPages(app, { db, viewer, page, go, need, text, int, limit, who, when, now, linked });
+  myPledges(app, { db, viewer, page, go, need, int, now });
+
   // ---------- Posts ----------
   const SEE = '(x.group_id IS NULL OR x.group_id=ANY(?::int[]))';
   const mineOf = (me, x) => (me.person_id ? x.person_id === me.person_id : x.user_id === me.user_id);
@@ -88,13 +95,12 @@ export function communityPages(app, { db, core, page, pub, go, need, text, int, 
     const pinned = before || reported ? [] : await list(me, `${where} AND x.pinned=1 ORDER BY x.id DESC LIMIT 5`, ...args);
     const waiting = me.admin ? (await db.get('SELECT (SELECT count(*) FROM posts WHERE reported=1)+(SELECT count(*) FROM comments WHERE reported=1) AS n')).n : 0;
     const here = `/community${group ? `?group=${group.id}` : reported ? '?show=reported' : ''}`, tab = (url, name, on) => h`<a href="${url}"${on && raw(' aria-current="page"')}>${name}</a>`;
-    page(req, res, 'Community', h`<div class="feed"><h1>Community</h1><nav class="tabs" aria-label="Groups">${tab('/community', 'All', !group && !reported)}${me.groups.map((g) => tab(`/community?group=${g.id}`, g.name, group === g))}${me.admin && tab('/community?show=reported', `Reported (${waiting})`, reported)}</nav>
-      ${!reported && !before && h`<section><form method="post" action="/community">${field('Share something', h`<textarea name="body" rows="3" maxlength="5000" placeholder="News, a prayer request, a testimony"></textarea>`)}
+    page(req, res, 'Community', h`<div class="feed"><h1>Community</h1>${areas(req, 'Posts')}<nav class="tabs" aria-label="Groups">${tab('/community', 'All', !group && !reported)}${me.groups.map((g) => tab(`/community?group=${g.id}`, g.name, group === g))}${me.admin && tab('/community?show=reported', `Reported (${waiting})`, reported)}</nav>
+      ${!reported && !before && h`<section><form method="post" action="/community">${field('Share something', h`<textarea name="body" rows="3" maxlength="5000" placeholder="News, a thank-you, a testimony"></textarea>`)}
         ${field('Who can see it', select('group', [['', 'Whole church'], ...me.groups.map((g) => [g.id, g.name])], group?.id))}${field('Photo (optional)', h`<input type="file" accept="image/*" data-photo><input type="hidden" name="photo">`)}<button>Post</button></form></section>`}
       ${[...pinned, ...rows.slice(0, SHOW)].map((x) => card(req, x, `${here}#p${x.id}`))}${!pinned.length && !rows.length && h`<p class="empty">${reported ? 'Nothing has been reported.' : 'No posts yet. Write the first one.'}</p>`}
       ${rows.length > SHOW && h`<p><a class="btn quiet" href="${here}${here.includes('?') ? '&' : '?'}before=${rows[SHOW - 1].id}">Older posts</a></p>`}</div>`);
   });
-  const who = (req) => `who:${req.me.person_id ?? ''}|${req.me.user_id ?? ''}`;
   app.post('/community', viewer, limit(30, 60, who), async (req, res) => {
     const me = req.me, body = text(req.body.body, 5000), group = text(req.body.group) ? need(me.groups.find((g) => String(g.id) === req.body.group), 'You’re not in that group.') : null;
     let photo = null;
@@ -141,5 +147,5 @@ export function communityPages(app, { db, core, page, pub, go, need, text, int, 
   app.post('/community/:id/comments/:comment/clear', viewer, post, boss, comment, mark(0, 'Report dismissed.'));
   app.post('/community/:id/comments/:comment/delete', viewer, post, comment, own((r) => r.comment), async (req, res) => { await db.run('DELETE FROM comments WHERE id=?', req.comment.id); go(res, `/community/${req.post.id}`, 'Comment deleted.'); });
 
-  return { accessOf };
+  return { accessOf, prayersOf };
 }

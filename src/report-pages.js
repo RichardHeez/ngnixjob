@@ -1,6 +1,7 @@
 import { h, csvCell, localMs, parseLocal } from './lib.js';
 import { select, input, field, table } from './views.js';
 import { toXlsx } from './files.js';
+import { MONTHS } from './birthdays.js';
 import { KINDS, METHODS } from './giving.js';
 
 const STATUS = { visitor: 'Visitor', member: 'Member', inactive: 'Inactive' };
@@ -58,6 +59,10 @@ const REPORTS = {
     rows: async (db, f) => (await db.all(`SELECT p.*, ${GROUPS}, (SELECT string_agg(r.name, '; ' ORDER BY r.name) FROM person_roles x JOIN church_roles r ON r.id=x.role_id WHERE x.person_id=p.id) AS roles
       FROM people p WHERE ${IN_GROUP} AND (?='' OR p.status=?) ORDER BY lower(p.name)`, f.group, f.group, f.status, f.status))
       .map((p) => [p.name, p.phone, p.email, p.address, STATUS[p.status], p.grp, p.roles, p.consent ? 'Yes' : 'No', day(f.dayOf(p.created_at))]) },
+  birthdays: { title: 'Birthdays', about: 'Everyone’s birthday, from January to December.', by: ['group', 'status'],
+    heads: ['Month', 'Day', 'Name', 'Phone', 'Email', 'Groups', 'Born in', 'Turns this year'],
+    rows: async (db, f) => (await db.all(`SELECT p.*, ${GROUPS} FROM people p WHERE p.birthday<>'' AND ${IN_GROUP} AND (?='' OR p.status=?) ORDER BY p.birthday, lower(p.name)`, f.group, f.group, f.status, f.status))
+      .map((p) => [MONTHS[+p.birthday.slice(0, 2) - 1], +p.birthday.slice(3), p.name, p.phone, p.email, p.grp, p.birth_year, p.birth_year ? +f.today.slice(0, 4) - p.birth_year : null]) },
   groups: { title: 'Groups', about: 'Members, meetings and average attendance of each group.', by: ['dates'],
     heads: ['Group', 'Type', 'Head', 'Members', 'Meetings held', 'Average attendance'],
     rows: async (db, f) => (await db.all(`SELECT g.name, g.kind, h.name AS head, (SELECT count(*) FROM group_members WHERE group_id=g.id) AS members, count(m.id) AS held,
@@ -97,12 +102,17 @@ const REPORTS = {
     rows: async (db, f) => (await db.all(`SELECT p.name, p.phone, p.email, p.address, count(*) AS n, sum(g.cents) AS total, ${KINDS.map(([k]) => `sum(g.cents) FILTER (WHERE g.kind='${k}') AS ${k}`)}
       FROM gifts g LEFT JOIN people p ON p.id=g.person_id WHERE g.ignored=0 AND g.day BETWEEN ? AND ? GROUP BY p.id ORDER BY p.id IS NULL, lower(p.name)`, f.from, f.to))
       .map((p) => [p.name ?? 'Not linked', p.phone, p.email, p.address, p.n, ...KINDS.map(([k]) => cents(p[k])), cents(p.total)]) },
+  pledges: { title: 'Pledges', about: 'What each person pledged, what they gave and what is still to come.', by: [], money: true,
+    heads: ['For', 'Name', 'Phone', 'Email', 'Pledged', 'Given', 'Still to give', 'By'],
+    rows: async (db) => (await db.all(`SELECT d.name AS drive, d.due, p.name, p.phone, p.email, l.cents, (SELECT coalesce(sum(cents),0) FROM gifts WHERE ignored=0 AND drive_id=d.id AND person_id=p.id) AS given
+      FROM pledges l JOIN drives d ON d.id=l.drive_id JOIN people p ON p.id=l.person_id ORDER BY d.closed, d.id DESC, lower(p.name)`))
+      .map((r) => [r.drive, r.name, r.phone, r.email, cents(r.cents), cents(r.given), cents(Math.max(0, r.cents - r.given)), day(r.due)]) },
   gifts: { title: 'All gifts', about: 'Every gift, with its date, person and payment method.', by: ['dates'], money: true,
     heads: ['Date', 'Name', 'For', 'How', 'Amount', 'Payer', 'Bank message'],
     rows: async (db, f) => (await db.all('SELECT g.*, p.name FROM gifts g LEFT JOIN people p ON p.id=g.person_id WHERE g.ignored=0 AND g.day BETWEEN ? AND ? ORDER BY g.day, g.id', f.from, f.to))
       .map((g) => [day(g.day), g.name ?? 'Not linked', KIND[g.kind], METHODS[g.method], cents(g.cents), g.payer, g.message]) },
 };
-const SECTIONS = [['Attendance', ['attendance', 'attendees', 'absent', 'rate', 'first']], ['People and groups', ['members', 'groups', 'meetings', 'followups']], ['Events and messages', ['events', 'messages']], ['Giving', ['giving', 'givers', 'gifts']]];
+const SECTIONS = [['Attendance', ['attendance', 'attendees', 'absent', 'rate', 'first']], ['People and groups', ['members', 'birthdays', 'groups', 'meetings', 'followups']], ['Events and messages', ['events', 'messages']], ['Giving', ['giving', 'givers', 'pledges', 'gifts']]];
 
 export function reportPages(app, { db, only, page, text, int, now }) {
   const staff = only('admin', 'treasurer');

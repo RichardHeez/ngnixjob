@@ -48,7 +48,7 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const nl = await client()('/checkin', { country: 'NL', phone: '06 12345678', name: 'Jan', consent: '1' });
   assert.match(nl.body, /You’re checked in/); assert.ok(await db.get(`SELECT 1 FROM people WHERE phone='+31612345678'`));
   assert.match((await guest('/checkin', { country: 'ZZ', phone: '0244000002' })).body, /already checked in/);
-  const st = await db.settings(), form = { church_name: 'Grace', auto_channel: 'sms', absent_weeks: '3', welcome_text: 'a', absent_text: 'b' };
+  const st = await db.settings(), form = { church_name: 'Grace', auto_channel: 'sms', absent_weeks: '3', welcome_text: 'a', absent_text: 'b', birthday_text: 'c' };
   await admin('/settings', { ...form, country: 'BE', timezone: st.timezone });
   assert.deepEqual([(await db.settings()).country, (await db.settings()).timezone], ['BE', 'Europe/Brussels']);
   await admin('/settings', { ...form, country: 'GH', timezone: 'Africa/Accra' });
@@ -161,9 +161,43 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   // An Outlook export: no mobile number, so the home number is used.
   const out = 'First Name,Last Name,Mobile Phone,Home Phone,Home Street,Home City,Home Postal Code\nYaa,Boateng,,0302 123 456,"Main St 1\nFlat 2",Accra,GA1\n';
   assert.match((await admin('/people/import', { csv: out })).body, /Yaa Boateng<\/td><td>\+233302123456<\/td><td>–<\/td><td>Main St 1, Flat 2, GA1 Accra/);
+  // Prayer: private by default, and a hidden name stays hidden from members.
+  const kofiPhone = client(), kofiLink = (await admin(`/people/${kofi}/invite`, {})).body.match(/\/join\/[\w-]+/)[0]; await kofiPhone(kofiLink, {});
+  await kofiPhone('/community/prayer', { body: 'Private need' }); await kofiPhone('/community/prayer', { body: 'Shared need', shared: '1', anonymous: '1' });
+  const pr = await db.all('SELECT id FROM prayers ORDER BY id'), ld = await leader('/community/prayer'), ad = await admin('/community/prayer');
+  assert.doesNotMatch(ld.body, /Private need|Kofi/); assert.match(ld.body, /A member[^]*Shared need/); assert.match(ad.body, /Kofi[^]*Private need/);
+  assert.equal((await leader(`/community/prayer/${pr[0].id}/prayed`, {})).status, 404); assert.equal((await leader(`/community/prayer/${pr[1].id}/delete`, {})).status, 403);
+  await leader(`/community/prayer/${pr[1].id}/prayed`, {}); assert.match((await kofiPhone('/community/prayer')).body, /I prayed \(1\)/);
+  await kofiPhone(`/community/prayer/${pr[1].id}/answered`, { answer: 'Thank God' }); assert.match((await leader('/community/prayer?show=answered')).body, /Thank God/);
+  assert.match((await admin(`/people/${kofi}`)).body, /Private need/); assert.equal((await guest('/community/prayer')).to, '/community/login');
+  // Devotionals: later ones stay hidden, and unsafe links are refused.
+  const dv = { title: 'Hope', scripture: 'Rom 15:13', day: '2026-01-01', body: 'Text', link: 'https://example.org/s' };
+  assert.equal((await admin('/community/devotionals/new', { ...dv, link: 'javascript:alert(1)' })).status, 400); assert.equal((await leader('/community/devotionals/new', dv)).status, 403);
+  const d1 = (await admin('/community/devotionals/new', dv)).to, d2 = (await admin('/community/devotionals/new', { ...dv, title: 'Tomorrow', day: '2027-01-01' })).to;
+  assert.match((await kofiPhone(d1)).body, /Watch or listen/); assert.equal((await kofiPhone(d2)).status, 404); assert.doesNotMatch((await kofiPhone('/community/devotionals')).body, /Tomorrow/);
+  assert.match((await admin(`/messages/new?devotional=${d1.match(/\d+$/)[0]}`)).body, /devotional is ready: Hope/);
+  // Pledges: members see only their own, and gifts count towards them.
+  const drv = (await treasurer('/giving/pledges', { name: 'Building fund', goal: '1000', details: '', due: '' })).to, drvId = drv.match(/\d+$/)[0];
+  assert.equal((await treasurer('/giving/pledges', { name: 'building FUND' })).status, 400); assert.equal((await leader(drv)).status, 403);
+  await kofiPhone(`/community/pledges/${drvId}`, { amount: '200' }); await treasurer(`${drv}/people`, { person: `Ama #${ama}`, amount: '50' });
+  await treasurer('/giving/new', { person: `Kofi #${kofi}`, amount: '80', day: '2026-11-08', kind: 'other', method: 'cash', drive: drvId });
+  const csvP = 'Datum;Bedrag;Naam;Rekening;Mededeling\n09/11/2026;20,00;X;;Gift BUILDING fund\n';
+  await treasurer('/giving/import/save', { csv: csvP, day: '0', amount: '1', payer: '2', iban: '3', message: '4', kind: 'tithe' });
+  assert.match((await kofiPhone('/community/pledges')).body, /You pledged €200\.00 and have given €80\.00/); assert.match((await treasurer(drv)).body, /€250\.00[^]*€100\.00[^]*10% of/);
+  assert.match((await admin('/reports/pledges/csv')).body, /"Building fund","Kofi"[^\n]*"200\.00","80\.00","120\.00"/);
+  const g80 = (await db.get('SELECT id FROM gifts WHERE cents=8000')).id; assert.match((await treasurer(`/giving/gift/${g80}`)).body, /Towards a pledge/);
+  await db.run('DELETE FROM gifts WHERE cents IN (8000,2000)');
+  // Birthdays: on the form, in an import, on the home page and in the report.
+  const born = { name: 'Bea', status: 'member', bday: '3', bmonth: '11', byear: '1990' };
+  assert.equal((await admin('/people/new', { ...born, bday: '31' })).status, 400); await admin('/people/new', born);
+  assert.match((await admin('/')).body, /Bea<\/a><\/td><td>3 November<\/td><td>36/);
+  const bcsv = 'Name,Phone,Date of Birth\nCee,0244000091,11/25/1985\nDee,0244000092,3/4/2001\n';
+  assert.match((await admin('/people/import', { csv: bcsv })).body, /25 November 1985[^]*4 March 2001/);
+  await admin('/people/import/save', { csv: bcsv, name: '0', phone: '1', birthday: '2' });
+  assert.match((await admin('/reports/birthdays/csv')).body, /"March","4","Dee"[^]*"November","3","Bea"[^\n]*"1990","36"[^]*"November","25","Cee"/);
   // Reports: every one opens, prints and downloads, and people without the right account can't see them.
   const keys = [...(await admin('/reports')).body.matchAll(/href="\/reports\/(\w+)"/g)].map((m) => m[1]), dates = 'from=2026-10-01&to=2026-12-01';
-  assert.equal(keys.length, 14);
+  assert.equal(keys.length, 16);
   for (const k of keys) for (const p of ['', '/print', '/csv', '/xlsx']) assert.equal((await admin(`/reports/${k}${p}?${dates}&group=${cellId}&status=member`)).status, 200, k + p);
   c.t = SUN + 5 * 864e5;
   assert.match((await admin(`/reports/attendees/csv?${dates}`)).body, /"2026-11-01","S","Jan","\+31612345678"/);

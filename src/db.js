@@ -13,6 +13,8 @@ const DEFAULTS = {
   welcome_text: 'Hi {first_name}, thank you for worshipping with us at {church} today. We are glad you came!',
   absent_on: '0',
   absent_text: 'Hi {first_name}, we have missed you at {church}. Is there anything we can pray with you about?',
+  birthday_on: '0',
+  birthday_text: 'Happy birthday, {first_name}! We thank God for you. With love, {church}',
   currency: 'EUR',
   iban: '',
   iban_name: '',

@@ -1,3 +1,4 @@
+import { parseBirthday, monthFirst, upcoming } from '../src/birthdays.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalPhone } from '../src/countries.js';
@@ -56,7 +57,7 @@ test('every spreadsheet version and contact file becomes the same list', () => {
   const old = XLSX.write(book, { type: 'buffer', bookType: 'biff5' }); old[old.indexOf('Andr_') + 4] = 0xE9;
   assert.equal(readTable(asCsv(`base64:${old.toString('base64')}`))[1][0], 'André');
   const cards = 'BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Maes;Andr=C3=\r\n=A9\r\nTEL;HOME:02 123 45 67\r\nTEL;CELL:0470 12 34 56\r\nEND:VCARD\r\nBEGIN:VCARD\nVERSION:4.0\nFN:Ama Men\n sah\nitem1.TEL;TYPE=cell;VALUE=uri:tel:+32470000001\nEMAIL:a@x.be\nADR;TYPE=home:;;Kerkstraat 1;Brussel;;1000;Belgium\nEND:VCARD';
-  assert.deepEqual(readTable(asCsv(cards)), [['name', 'phone', 'email', 'address'], ['André Maes', '0470 12 34 56', '', ''], ['Ama Mensah', '+32470000001', 'a@x.be', 'Kerkstraat 1, 1000 Brussel']]);
+  assert.deepEqual(readTable(asCsv(cards)), [['name', 'phone', 'email', 'address', 'birthday'], ['André Maes', '0470 12 34 56', '', '', ''], ['Ama Mensah', '+32470000001', 'a@x.be', 'Kerkstraat 1, 1000 Brussel', '']]);
   const g = guessPeople(['Voornaam', 'Achternaam', 'GSM-nummer', 'E-mail', 'Celgroep']);
   assert.deepEqual([g.first, g.last, g.phone, g.email, g.groups, g.name], [0, 1, 2, 3, 4, -1]);
   assert.equal(guessPeople(['Nom', 'Téléphone']).name, 0);
@@ -73,4 +74,13 @@ test('Google and Outlook contact exports find the right columns', () => {
 test('reports written to Excel keep dates, amounts and phone numbers, and never hold formulas', () => {
   const file = toXlsx([{ name: 'Giving', rows: [['Date', 'Name', 'Phone', 'Amount'], [{ day: '2026-11-01' }, '=1+1', '+32470123456', { cents: 1250 }]] }]);
   assert.deepEqual(readTable(asCsv(`base64:${file.toString('base64')}`)), [['Date', 'Name', 'Phone', 'Amount'], ['2026-11-01', '=1+1', '+32470123456', '12.5']]);
+});
+test('birthdays are read in the ways other apps write them', () => {
+  const b = (v, us) => { const x = parseBirthday(v, '2026-12-28', us); return x && `${x.birth_year ?? ''}/${x.birthday}`; };
+  assert.deepEqual(['1990-03-05', '05/03/1990', '5.3.1990', '05/03', '--0305', '--03-05', '19900305', '5 Mar 1990', 'March 5, 1990', '05/Mar/1990', '1604-03-05'].map((v) => b(v)),
+    ['1990/03-05', '1990/03-05', '1990/03-05', '/03-05', '/03-05', '/03-05', '1990/03-05', '1990/03-05', '1990/03-05', '1990/03-05', '/03-05']);
+  assert.deepEqual(['', 'x', '31/02/1990', '01/01/2027', '29/02/2001', '1/1/90 abc'].map((v) => b(v)).slice(0, 5), [null, null, null, null, null]);
+  assert.equal(b('29/02'), '/02-29'); assert.equal(b('03/25/1990', true), '1990/03-25');
+  assert.equal(monthFirst(['03/04/1990', '03/25/1990']), true); assert.equal(monthFirst(['25/03/1990', '03/04/1990']), false);
+  assert.deepEqual(upcoming([{ birthday: '02-29', birth_year: 2000 }, { birthday: '01-02', birth_year: null }], '2026-12-30', 90).map((p) => [p.on, p.turns]), [['2027-01-02', null], ['2027-02-28', 27]]);
 });

@@ -81,3 +81,12 @@ test('a list of names can be imported first and completed by a later file', asyn
   assert.deepEqual(await counts([row('Kofi Osei', '+32470000004', 'other@x.be')]), [1, 0, 0]); // another email, so another person
   assert.deepEqual(await counts([row('Ama Addo', '+32470000001')]), [0, 0, 1]);
 });
+test('birthday wishes go out once, at 9:00, only when switched on', async (t) => {
+  const { c, db, core } = await setup(t), sent = () => db.all(`SELECT body FROM messages WHERE kind='birthday'`);
+  for (const [i, x] of [['11-01', true], ['11-01', false], ['11-02', true]].entries()) await core.addPerson({ name: `P${i} X`, phone: `+3247000000${i}`, birthday: x[0], consent: x[1] });
+  await core.tick(); assert.equal((await sent()).length, 0);
+  await db.set('birthday_on', '1'); c.t = SUN - 36e5; await core.tick(); assert.equal((await sent()).length, 0); assert.equal(c.due, SUN);
+  c.t = SUN; await core.tick(); c.t += 36e5; await core.tick();
+  assert.deepEqual((await sent()).map((m) => m.body.slice(0, 18)), ['Happy birthday, P0']); assert.equal(c.due, SUN + DAY);
+  c.t = SUN + DAY; await core.tick(); assert.equal((await sent()).length, 2);
+});
