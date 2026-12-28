@@ -5,8 +5,8 @@ export const token = (n = 24) => randomBytes(n).toString('base64url');
 
 const DEFAULTS = {
   church_name: 'Our Church',
-  country_code: '233',
-  timezone: 'Africa/Accra',
+  country_code: '32',
+  timezone: 'Europe/Brussels',
   absent_weeks: '3',
   auto_channel: 'sms',
   welcome_on: '1',

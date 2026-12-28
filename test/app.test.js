@@ -8,6 +8,7 @@ import { normalPhone, parseCsv, csvCell, parseLocal, h } from '../src/lib.js';
 const DAY = 864e5, SUN = Date.UTC(2026, 10, 1, 9); // Sunday 1 Nov 2026, 09:00 in Accra
 function setup(senders = {}) {
   const c = { t: SUN }, db = openDb(':memory:');
+  db.set('country_code', '233'); db.set('timezone', 'Africa/Accra');
   const core = makeCore(db, { senders, baseUrl: 'http://x', now: () => c.t });
   const service = (t, mins = 120) => db.run('INSERT INTO services(name,starts_at,ends_at) VALUES(?,?,?)', 'S', t, t + mins * 6e4).lastInsertRowid;
   return { c, db, core, service };
@@ -16,6 +17,7 @@ const open = (db, kind) => db.all(`SELECT * FROM followups WHERE kind=? AND stat
 
 test('phone numbers people type become one format', () => {
   for (const x of ['024 412 3456', '+233 24 412 3456', '00233244123456', '233244123456', '244123456', 'whatsapp:+233244123456']) assert.equal(normalPhone(x, '233'), '+233244123456');
+  for (const x of ['0470 12 34 56', '0470/12.34.56', '+32 470 12 34 56', '0032470123456', '32470123456']) assert.equal(normalPhone(x, '32'), '+32470123456');
   assert.equal(normalPhone('(212) 555-0100', '1'), '+12125550100');
   assert.equal(normalPhone('1 212 555 0100', '1'), '+12125550100');
   for (const x of ['', 'abc', '123', undefined]) assert.equal(normalPhone(x, '233'), null);

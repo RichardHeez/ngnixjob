@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
 import { token } from './db.js';
 import { h, raw, sha, hashPassword, checkPassword, normalPhone, parseLocal, localMs, fmt, parseCsv, csvCell } from './lib.js';
-import { adminPage, publicPage, field, input, select, check, table, attendanceChart } from './views.js';
+import { APP, adminPage, publicPage, field, input, select, check, table, attendanceChart } from './views.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const CHANNELS = [['sms', 'SMS'], ['whatsapp', 'WhatsApp'], ['email', 'Email']];
@@ -80,7 +80,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
   };
   app.get('/setup', (req, res) => {
     if (db.get('SELECT 1 FROM users')) return res.redirect(303, '/login');
-    pub(req, res, 'Set up', h`<h1>Set up your church</h1><form method="post">
+    pub(req, res, 'Set up', h`<h1>Set up F8Manage</h1><form method="post">
       ${field('Setup code', input('code', '', 'required autocomplete="off"'), 'Shown in the server log when the app starts.')}
       ${field('Church name', input('church', '', 'required'))}${field('Your name', input('name', '', 'required autocomplete="name"'))}
       ${field('Email', input('email', '', 'type="email" required autocomplete="username"'))}
@@ -103,7 +103,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
   }
   app.get('/login', (req, res) => {
     if (!db.get('SELECT 1 FROM users')) return res.redirect(303, '/setup');
-    pub(req, res, 'Sign in', h`<h1>Sign in</h1>${req.query.bad && h`<p class="error" role="alert">That email and password don’t match.</p>`}<form method="post">
+    pub(req, res, 'Sign in', h`<h1>Sign in to ${APP}</h1>${req.query.bad && h`<p class="error" role="alert">That email and password don’t match.</p>`}<form method="post">
       ${field('Email', input('email', '', 'type="email" required autocomplete="username"'))}
       ${field('Password', input('password', '', 'type="password" required autocomplete="current-password"'))}<button>Sign in</button></form>`);
   });
@@ -137,6 +137,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
     <input type="hidden" name="phone" value="${phone}"><input type="hidden" name="guests" value="${guests}">${kiosk && h`<input type="hidden" name="kiosk" value="1">`}
     ${field('Full name', input('name', '', 'required autofocus maxlength="80"'))}
     ${check('consent', false, 'The church may send me messages. I can stop them at any time.')}
+    <p class="muted">We keep your name, number and attendance so the church can welcome you and stay in touch. You can ask us to show or delete them at any time.</p>
     <button>Check in</button></form><p><a href="/checkin${kiosk ? '?kiosk=1' : ''}">Wrong number?</a></p>`;
   const known = (req) => req.cookies.pid && db.get('SELECT * FROM people WHERE token=?', req.cookies.pid);
 
@@ -460,7 +461,7 @@ export function makeApp(db, core, { setupCode, trustProxy = 0 } = {}) {
         <form method="post" action="/settings/groups" class="row">${field('Name', input('name', '', 'required placeholder="Youth"'))}${field('Leader', select('leader_id', leaders))}<button>Add</button></form></section>
       <section><h2>Team</h2><p>Leaders only see the follow-ups given to them.</p>${table(['Name', 'Email', 'Role', ''], users.map((u) => [u.name, u.email, u.role === 'admin' ? 'Admin' : 'Leader', u.id !== req.user.id ? del('users', u.id, `Remove ${u.name}’s account?`) : 'You']))}
         <form method="post" action="/settings/users" class="row">${field('Name', input('name', '', 'required'))}${field('Email', input('email', '', 'type="email" required autocomplete="off"'))}${field('Password', input('password', '', 'type="password" minlength="10" required autocomplete="new-password"'))}${field('Role', select('role', [['leader', 'Leader'], ['admin', 'Admin']]))}<button>Add</button></form></section>
-      <section><h2>Church and automatic messages</h2><form method="post" class="narrow">${field('Church name', input('church_name', s.church_name, 'required maxlength="80"'))}${field('Country code', input('country_code', s.country_code, 'required inputmode="numeric" pattern="[1-9][0-9]{0,2}"'), 'For example 233 for Ghana, 234 for Nigeria, 44 for the UK, 1 for the US.')}
+      <section><h2>Church and automatic messages</h2><form method="post" class="narrow">${field('Church name', input('church_name', s.church_name, 'required maxlength="80"'))}${field('Country code', input('country_code', s.country_code, 'required inputmode="numeric" pattern="[1-9][0-9]{0,2}"'), 'For example 32 for Belgium, 31 for the Netherlands, 33 for France, 233 for Ghana.')}
         ${field('Time zone', select('timezone', Intl.supportedValuesOf('timeZone').concat(['UTC', s.timezone]).filter((x, i, a) => a.indexOf(x) === i).sort().map((x) => [x, x]), s.timezone))}
         ${field('Send automatic messages by', select('auto_channel', CHANNELS.slice(0, 2), s.auto_channel))}${check('welcome_on', s.welcome_on === '1', 'Welcome first-timers')}${field('Welcome message', h`<textarea name="welcome_text" rows="3">${s.welcome_text}</textarea>`)}
         ${field('Follow up after how many missed weeks', input('absent_weeks', s.absent_weeks, 'type="number" min="1" max="26" required'))}${check('absent_on', s.absent_on === '1', 'Also message people who are missing, at 9:00 the next morning')}${field('“We miss you” message', h`<textarea name="absent_text" rows="3">${s.absent_text}</textarea>`)}<button>Save settings</button></form></section>

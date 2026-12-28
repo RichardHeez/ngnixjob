@@ -1,4 +1,6 @@
-# Church follow-up app
+# F8Manage
+
+Church management and follow-up.
 
 People check in with their phone number. The app records attendance, welcomes first-timers, notices who has been missing, sends announcements and shares events.
 
@@ -18,7 +20,7 @@ Open http://localhost:3000 and sign in with `admin@example.com` / `demo-password
     npm start
 
 1. Open `/setup` and enter the setup code shown in the log.
-2. In **Settings**, check the country code and time zone (they start as Ghana), then add your weekly services.
+2. In **Settings**, check the country code and time zone (they start as Belgium), then add your weekly services.
 3. In **People**, import your list from a CSV file.
 4. In **Services**, print the QR poster. It never changes.
 
@@ -42,7 +44,7 @@ Someone is flagged after missing the chosen number of weeks in a row. Services w
 
 Until a provider is set in `.env`, messages are recorded as "Test only, not sent".
 
-- **SMS:** Twilio or Africa's Talking.
+- **SMS:** Twilio (use this in Belgium) or Africa's Talking (for African countries).
 - **WhatsApp:** Twilio, with an approved template that contains `{{1}}` where the message goes.
 - **Email:** any SMTP server.
 
@@ -53,3 +55,7 @@ Only people who agreed to messages receive them. Emails include a stop link. For
 ## Tests
 
     npm test
+
+## Privacy (GDPR)
+
+Attending a church can reveal someone's religion, which GDPR treats as sensitive data. Before going live, write a privacy notice, decide how long you keep records, and check your legal basis with someone qualified. The app helps by asking new people for consent to messages and by letting admins view, correct and delete a person. Event replies are stored separately, so delete the event as well to remove those. SMS, email and hosting providers also process this data, so have a data processing agreement with each.

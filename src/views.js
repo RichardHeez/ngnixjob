@@ -1,14 +1,15 @@
 import { h, raw } from './lib.js';
 
+export const APP = 'F8Manage';
 const NAV = [['/', 'Home'], ['/people', 'People'], ['/services', 'Services'], ['/followups', 'Follow-up'], ['/messages', 'Messages'], ['/events', 'Events'], ['/settings', 'Settings']];
 
 const doc = (title, church, body, head = '') => h`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${church}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${church === APP ? APP : `${church} · ${APP}`}</title><meta name="application-name" content="${APP}">
 <link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>${head}</head>${body}</html>`;
 
 export function adminPage({ title, church, user, path, flash, testMode }, body) {
   const nav = NAV.filter(([p]) => user.role === 'admin' || p === '/followups');
-  return doc(title, church, h`<body class="admin"><header class="top"><a class="brand" href="/">${church}</a>
+  return doc(title, church, h`<body class="admin"><header class="top"><a class="brand" href="/">${APP}<small>${church}</small></a>
     <nav aria-label="Main">${nav.map(([p, t]) => h`<a href="${p}"${(p === '/' ? path === '/' : path.startsWith(p)) && raw(' aria-current="page"')}>${t}</a>`)}</nav>
     <form method="post" action="/logout"><button class="link">Sign out</button></form></header>
     <main>${testMode && user.role === 'admin' && h`<p class="banner">Test mode for ${testMode}: these messages are recorded but not sent until a provider is connected.</p>`}

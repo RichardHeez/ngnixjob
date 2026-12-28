@@ -15,7 +15,7 @@ core.recover();
 const setupCode = db.get('SELECT 1 FROM users') ? null : token(9);
 const server = makeApp(db, core, { setupCode, trustProxy: Number(env.TRUST_PROXY || 0) }).listen(port, (err) => {
   if (err) throw err;
-  console.log(`Running at ${baseUrl}`);
+  console.log(`F8Manage is running at ${baseUrl}`);
   if (setupCode) console.log(`First-time setup: open ${baseUrl}/setup and enter this code: ${setupCode}`);
 });
 const work = () => core.tick().catch((e) => console.error('Background work failed:', e));
