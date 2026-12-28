@@ -42,14 +42,14 @@ export const dayNumber = (ms, tz) => Math.floor(localMs(ms, tz) / 864e5);
 export const fmt = (ms, tz, o = { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...o }).format(ms);
 
-export function parseCsv(text) {
+export function parseCsv(text, sep = ',') {
   const rows = [[]]; let cell = '', quoted = false;
   const s = text.replace(/^\uFEFF/, '');
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (quoted) { if (c === '"') { if (s[i + 1] === '"') { cell += c; i++; } else quoted = false; } else cell += c; }
     else if (c === '"') quoted = true;
-    else if (c === ',') { rows.at(-1).push(cell); cell = ''; }
+    else if (c === sep) { rows.at(-1).push(cell); cell = ''; }
     else if (c === '\n') { rows.at(-1).push(cell); cell = ''; rows.push([]); }
     else if (c !== '\r') cell += c;
   }

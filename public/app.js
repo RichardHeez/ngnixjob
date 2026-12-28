@@ -1,3 +1,7 @@
+// Banks still export older Windows text files.
+const decode = (buf) => {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); }
+};
 const $$ = (s, f) => document.querySelectorAll(s).forEach(f);
 $$('form[data-auto]', (f) => f.requestSubmit());
 $$('form[data-confirm]', (f) => f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
@@ -8,7 +12,7 @@ $$('[data-copy]', (b) => b.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { prompt('Copy this link:', b.dataset.copy); }
 }));
 $$('input[data-into]', (i) => i.addEventListener('change', async () => {
-  if (i.files[0]) document.getElementById(i.dataset.into).value = await i.files[0].text();
+  if (i.files[0]) document.getElementById(i.dataset.into).value = decode(await i.files[0].arrayBuffer());
 }));
 $$('.chart', (c) => {
   const tip = c.querySelector('.tip');

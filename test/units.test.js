@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalPhone } from '../src/countries.js';
+import { reference, personFromReference, normalIban, parseCents, parseDay, readBankFile } from '../src/giving.js';
+import { parseCsv, csvCell, parseLocal, h } from '../src/lib.js';
+
+test('phone numbers people type become one format', () => {
+  for (const x of ['024 412 3456', '+233 24 412 3456', '00233244123456', '233244123456', '244123456', 'whatsapp:+233244123456']) assert.equal(normalPhone(x, 'GH'), '+233244123456');
+  for (const x of ['0470 12 34 56', '0470/12.34.56', '+32 470 12 34 56', '0032470123456', '32470123456']) assert.equal(normalPhone(x, 'BE'), '+32470123456');
+  assert.equal(normalPhone('(212) 555-0100', 'US'), '+12125550100');
+  assert.equal(normalPhone('1 212 555 0100', 'US'), '+12125550100');
+  assert.equal(normalPhone('06 12 34 56 78', 'FR'), '+33612345678');
+  assert.equal(normalPhone('347 123 4567', 'IT'), '+393471234567');
+  assert.equal(normalPhone('+233 24 412 3456', 'BE'), '+233244123456');
+  for (const x of ['', 'abc', '123', undefined]) assert.equal(normalPhone(x, 'GH'), null);
+});
+test('templates escape, CSV survives quotes and defuses formulas', () => {
+  assert.equal(String(h`<b>${'<script>"'}</b>`), '<b>&#60;script&#62;&#34;</b>');
+  assert.deepEqual(parseCsv('\uFEFFname,phone\r\n"Mensah, ""Ama""",024\r\n\r\n'), [['name', 'phone'], ['Mensah, "Ama"', '024']]);
+  assert.equal(csvCell('=1+1'), `"'=1+1"`); assert.equal(csvCell('+233244'), '"+233244"');
+});
+test('local times follow daylight saving', () => {
+  assert.equal(parseLocal('2026-07-01T09:00', 'Europe/London'), Date.UTC(2026, 6, 1, 8));
+  assert.equal(parseLocal('2026-12-01T09:00', 'Europe/London'), Date.UTC(2026, 11, 1, 9));
+});
+test('giving references, account numbers, amounts and dates', () => {
+  const ref = reference(12); assert.match(ref, /^\+{3}\d{3}\/\d{4}\/\d{5}\+{3}$/);
+  assert.equal(personFromReference(`Tiende ${ref}`), 12);
+  assert.equal(personFromReference(ref.replace(/\D/g, '')), 12);
+  const d = ref.replace(/\D/g, ''), typo = d.slice(0, 9) + ((+d[9] + 1) % 10) + d.slice(10);
+  assert.equal(personFromReference(typo), null);
+  assert.equal(personFromReference('+++090/9337/55493+++'), null); // valid, but not one of ours
+  assert.equal(normalIban('be68 5390 0754 7034'), 'BE68539007547034'); assert.equal(normalIban('BE68539007547035'), null);
+  for (const [x, c] of [['1.234,56', 123456], ['+1,234.56', 123456], ['1 234,5', 123450], ['50', 5000], ['1.234', 123400], ['-12,00', -1200], ['€ 7,05', 705], ['', null]]) assert.equal(parseCents(x), c, x);
+  assert.equal(parseDay('31/12/2026'), '2026-12-31'); assert.equal(parseDay('31/02/2026'), null);
+});
+test('bank columns are found in Dutch and French, below introductory lines', () => {
+  const nl = readBankFile('Rekening;BE68\n\nBoekingsdatum;Rekening tegenpartij;Naam tegenpartij;Bedrag;Mededelingen\n01/11/2026;BE71096123456769;MENSAH AMA;50,00;x\n');
+  assert.deepEqual(nl.columns, { day: 0, iban: 1, payer: 2, amount: 3, message: 4 }); assert.equal(nl.rows.length, 1);
+  assert.deepEqual(readBankFile("Date de comptabilisation;Montant;Compte contrepartie;Nom contrepartie;Communications\n1;2;3;4;5").columns, { day: 0, amount: 1, iban: 2, payer: 3, message: 4 });
+  assert.equal(readBankFile('hello'), null);
+});

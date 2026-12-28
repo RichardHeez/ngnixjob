@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeApp } from '../src/app.js';
+import { reference } from '../src/giving.js';
+import { SUN, setup } from './helpers.js';
+
+test('web: setup, permissions, announcement, webhooks', async (t) => {
+  const sent = [], { db, core, service } = await setup(t, { sms: async (m) => sent.push(m) });
+  const srv = makeApp(db, core).listen(0); t.after(() => srv.close());
+  await new Promise((r) => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const client = () => { const jar = {}; return async (path, form, headers = {}) => {
+    const r = await fetch(base + path, { method: form ? 'POST' : 'GET', body: form && new URLSearchParams(form), redirect: 'manual', headers: { cookie: Object.entries(jar).map((x) => x.join('=')).join('; '), ...headers } });
+    r.headers.getSetCookie().forEach((x) => { const [k, v] = x.split(';')[0].split('='); if (v) jar[k] = v; else delete jar[k]; });
+    return { status: r.status, to: r.headers.get('location'), body: await r.text() };
+  }; };
+  const admin = client(), leader = client(), guest = client();
+  const acct = { church: 'Grace', country: 'GH', name: 'Ad', email: 'a@x.org', password: 'long-password' };
+  assert.equal((await admin('/setup', { ...acct, code: 'no' })).status, 400);
+  assert.equal((await admin('/setup', { ...acct, code: (await db.settings()).setup_code })).to, '/settings');
+  assert.equal((await guest('/people')).to, '/login');
+  await admin('/settings/users', { name: 'Le', email: 'l@x.org', password: 'long-password', role: 'leader' });
+  await leader('/login', { email: 'l@x.org', password: 'long-password' });
+  assert.equal((await leader('/people')).status, 403);
+  assert.equal((await leader('/people.csv')).status, 403);
+  assert.equal((await admin('/people/new', { name: 'X' }, { origin: 'https://evil.example' })).status, 403);
+
+  await admin('/people/import', { csv: 'name,phone,group\nAma <b>,0244000001,Youth\nKofi,0244000002,Choir\nDup,0244000001,\n', consent: '1' });
+  assert.equal((await db.get('SELECT count(*) n FROM people')).n, 2);
+  assert.match((await admin('/people')).body, /role="status">2 added\. 1 skipped/);
+  const youth = (await db.get(`SELECT id FROM groups WHERE name='Youth'`)).id;
+  const msg = { channel: 'sms', audience: `group:${youth}`, body: 'Hello {first_name}', send_at: '' };
+  const pre = await admin('/messages/preview', msg);
+  assert.match(pre.body, /<b>1 person<\/b>/);
+  const nonce = pre.body.match(/name="nonce" value="([^"]+)"/)[1];
+  await admin('/messages', { ...msg, nonce }); await admin('/messages', { ...msg, nonce });
+  await core.tick();
+  assert.deepEqual(sent.map((m) => [m.to, m.body]), [['+233244000001', 'Hello Ama']]);
+
+  await service(SUN);
+  const list = (await admin('/people')).body; assert.ok(!list.includes('Ama <b>'));
+  assert.match((await guest('/checkin', { phone: '0244000002' })).body, /You’re checked in/);
+  assert.match((await guest('/checkin')).body, /data-auto/);
+  const nl = await client()('/checkin', { country: 'NL', phone: '06 12345678', name: 'Jan', consent: '1' });
+  assert.match(nl.body, /You’re checked in/); assert.ok(await db.get(`SELECT 1 FROM people WHERE phone='+31612345678'`));
+  assert.match((await guest('/checkin', { country: 'ZZ', phone: '0244000002' })).body, /already checked in/);
+  const st = await db.settings(), form = { church_name: 'Grace', auto_channel: 'sms', absent_weeks: '3', welcome_text: 'a', absent_text: 'b' };
+  await admin('/settings', { ...form, country: 'BE', timezone: st.timezone });
+  assert.deepEqual([(await db.settings()).country, (await db.settings()).timezone], ['BE', 'Europe/Brussels']);
+  await admin('/settings', { ...form, country: 'GH', timezone: 'Africa/Accra' });
+  const secret = (await db.settings()).webhook_secret;
+  assert.equal((await guest('/webhooks/inbound/wrong', { From: '+233244000001', Body: 'HERE' })).status, 404);
+  assert.match((await guest(`/webhooks/inbound/${secret}`, { From: 'whatsapp:+233244000001', Body: 'here', MessageSid: 'x' })).body, /<Message>You&#39;re checked in/);
+  await guest(`/webhooks/inbound/${secret}`, { from: '+233244000001', text: 'STOP' });
+  assert.equal((await db.get(`SELECT consent FROM people WHERE phone='+233244000001'`)).consent, 0);
+  await guest(`/webhooks/headcount/${secret}`, { count: '9' });
+  assert.equal((await db.get('SELECT headcount FROM services')).headcount, 9);
+
+  await admin('/events/new', { title: 'Picnic & fun', starts: '2026-11-20T10:00', place: 'Park', details: '' });
+  const slug = (await db.get('SELECT slug FROM events')).slug;
+  await guest(`/e/${slug}`, { name: 'Zed', phone: '0244000009', guests: '2' });
+
+  // Giving: reference, remembered account, repeat import, privacy.
+  const id = async (phone) => (await db.get('SELECT id FROM people WHERE phone=?', phone)).id, ama = await id('+233244000001'), kofi = await id('+233244000002');
+  const treasurer = client();
+  await admin('/settings/users', { name: 'Tr', email: 't@x.org', password: 'long-password', role: 'treasurer' });
+  await treasurer('/login', { email: 'T@x.org', password: 'long-password' });
+  assert.equal((await treasurer('/')).to, '/giving'); assert.equal((await treasurer('/people')).status, 403); assert.equal((await leader('/giving')).status, 403);
+  const head = 'Datum;Bedrag;Naam tegenpartij;Rekening tegenpartij;Mededeling\n';
+  const csv = `${head}01/11/2026;50,00;A MENSAH;BE68539007547034;${reference(ama)}\n02/11/2026;1.020,50;KOFI;BE71096123456769;Offerande\n02/11/2026;-30,00;Electric;BE71096123456769;bill\n`;
+  assert.match((await treasurer('/giving/import', { csv })).body, /2 incoming transfers found/);
+  const save = (x) => treasurer('/giving/import/save', { csv: x, day: '0', amount: '1', payer: '2', iban: '3', message: '4', kind: 'tithe' });
+  await save(csv); await save(csv);
+  assert.deepEqual(await db.all('SELECT person_id,cents,kind FROM gifts ORDER BY day'), [{ person_id: ama, cents: 5000, kind: 'tithe' }, { person_id: null, cents: 102050, kind: 'offering' }]);
+  const loose = (await db.get('SELECT id FROM gifts WHERE person_id IS NULL')).id;
+  assert.match((await treasurer('/giving/unlinked')).body, new RegExp(`value="Kofi #${kofi}"`));
+  assert.equal((await treasurer(`/giving/unlinked/${loose}`, { do: 'link', person: 'Kofi', remember: '1' })).status, 400);
+  await treasurer(`/giving/unlinked/${loose}`, { do: 'link', person: `Kofi #${kofi}`, kind: 'offering', remember: '1' });
+  await save(`${head}09/11/2026;10,00;KOFI;BE71096123456769;\n`);
+  assert.equal((await db.get('SELECT sum(cents) AS c FROM gifts WHERE person_id=?', kofi)).c, 103050);
+  await treasurer('/giving/new', { person: '', amount: '12,50', day: '2026-11-08', kind: 'offering', method: 'cash' });
+  assert.match((await treasurer('/giving?year=2026')).body, /€1,093\.00/);
+  await admin('/settings', { ...form, country: 'GH', timezone: 'Africa/Accra', iban: 'BE68 5390 0754 7034', iban_name: 'Grace' });
+  for (const p of ['/giving', '/giving/people?year=2026', `/giving/person/${kofi}?year=2026`, `/giving/gift/${loose}`, '/giving/new', '/giving/import', '/giving/unlinked', '/giving.csv?year=2026']) assert.equal((await treasurer(p)).status, 200, p);
+  assert.match((await treasurer(`/giving/person/${kofi}`)).body, /<svg/);
+  for (const p of ['/', `/people/${kofi}`, '/services', '/services/1', '/followups', '/messages', '/messages/1', '/messages/new?event=1', '/events', '/events/1', '/settings', '/poster', '/people/import', '/people.csv']) assert.equal((await admin(p)).status, 200, p);
+  await admin(`/people/${kofi}/delete`, {});
+  assert.deepEqual(await db.get('SELECT count(*) AS n, max(payer) AS payer, max(iban) AS iban FROM gifts WHERE cents IN (102050,1000)'), { n: 2, payer: '', iban: '' });
+  assert.equal((await guest(`/webhooks/tick/${secret}`, {})).status, 202);
+});

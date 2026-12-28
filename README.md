@@ -13,20 +13,28 @@ Needs Node 22.13 or newer.
 
 Open http://localhost:3000 and sign in with `admin@example.com` / `demo-password`. Nothing is saved or sent.
 
-## Run it for your church
+## How it is hosted
 
-    npm ci
-    cp .env.example .env    # set BASE_URL to your real address
-    npm start
+F8Manage runs on Netlify:
 
-1. Open `/setup` and enter the setup code shown in the log.
-2. In **Settings**, check the country and time zone (you choose the country during setup), then add your weekly services.
-3. In **People**, import your list from a CSV file.
-4. In **Services**, print the QR poster. It never changes.
+- `netlify/server/` runs the app in Frankfurt.
+- Netlify Database (Postgres) holds the data. Each deploy applies the files in `netlify/database/migrations/`. Never edit a migration that has been deployed; add a new one.
+- `netlify/functions/tick.mjs` checks every 10 minutes whether a scheduled message or a finished service needs handling, so scheduled messages can go out up to 10 minutes late.
 
-Phones need to reach the app over the internet, so host it on a server with HTTPS. `deploy/nginx.conf` is a starting point, and there is a `Dockerfile` (mount a volume at `/data`). Run one copy of the app only.
+Set these in Netlify under **Project configuration > Environment variables**, then redeploy:
 
-**Back up the data** while the app is stopped by copying the whole `data` folder, or while running with `sqlite3 data/church.db ".backup backup.db"`.
+| Name | Needed for |
+|---|---|
+| `BASE_URL` | The site's address. QR codes and links use it, so change it if you add your own domain. |
+| `SMS_PROVIDER` | `twilio` (use this in Belgium) or `africastalking` |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_SMS_FROM` | SMS through Twilio |
+| `TWILIO_WHATSAPP_FROM`, `TWILIO_WHATSAPP_CONTENT_SID` | WhatsApp |
+| `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` | SMS through Africa's Talking |
+| `SMTP_URL`, `EMAIL_FROM` | Email, e.g. `smtps://user:password@smtp.example.com` |
+
+First time: open `/setup` on your site and enter the setup code from the **Server** log in Netlify. Then check the time zone, add your weekly services, import your people and print the QR poster.
+
+Deploy previews can contain a copy of the real data. Keep them private.
 
 ## How attendance works
 
@@ -40,9 +48,21 @@ The QR code can be opened anywhere, so someone could check in from home. Compari
 
 Someone is flagged after missing the chosen number of weeks in a row. Services where nobody checked in are ignored. People who have never checked in are not flagged.
 
+## Giving
+
+Admins and treasurers can open **Giving**. Leaders cannot.
+
+1. In **Settings**, add the church's IBAN.
+2. Give each person their own reference (on their Giving page), or send it to everyone with an announcement that contains `{iban}` and `{giving_reference}`.
+3. Export transactions from your bank as CSV and use **Import bank file**. Repeating dates is safe.
+
+A transfer is linked by its reference, then by a bank account linked before. Anything else waits under **Transfers to link**. Matching names are only suggested, never linked without a person checking.
+
+Deleting a person removes their name, account and message from past gifts and keeps only the amounts.
+
 ## Sending messages
 
-Until a provider is set in `.env`, messages are recorded as "Test only, not sent".
+Until a provider is set, messages are recorded as "Test only, not sent".
 
 - **SMS:** Twilio (use this in Belgium) or Africa's Talking (for African countries).
 - **WhatsApp:** Twilio, with an approved template that contains `{{1}}` where the message goes.
