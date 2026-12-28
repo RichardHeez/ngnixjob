@@ -1,17 +1,17 @@
 import { h, raw } from './lib.js';
 
 export const APP = 'F8Manage';
-const NAV = [['/', 'Home'], ['/people', 'People'], ['/services', 'Services'], ['/followups', 'Follow-up'], ['/messages', 'Messages'], ['/events', 'Events'], ['/giving', 'Giving'], ['/settings', 'Settings']];
+const NAV = [['/', 'Home'], ['/people', 'People'], ['/services', 'Services'], ['/groups', 'Groups'], ['/community', 'Community'], ['/followups', 'Follow-up'], ['/messages', 'Messages'], ['/events', 'Events'], ['/giving', 'Giving'], ['/settings', 'Settings']];
 
 const doc = (title, church, body, head = '') => h`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${church === APP ? APP : `${church} · ${APP}`}</title><meta name="application-name" content="${APP}">
 <link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>${head}</head>${body}</html>`;
 
 export function adminPage({ title, church, user, path, flash, testMode }, body) {
-  const nav = NAV.filter(([p]) => user.role === 'admin' || p === { leader: '/followups', treasurer: '/giving' }[user.role]);
-  return doc(title, church, h`<body class="admin"><header class="top"><a class="brand" href="/">${APP}<small>${church}</small></a>
+  const nav = NAV.filter(([p]) => user.role === 'admin' || { leader: ['/followups', '/groups', '/community'], treasurer: ['/giving', '/community'], member: ['/community'] }[user.role].includes(p));
+  return doc(title, church, h`<body class="admin"><header class="top"><a class="brand" href="${user.role === 'member' ? '/community' : '/'}">${APP}<small>${church}</small></a>
     <nav aria-label="Main">${nav.map(([p, t]) => h`<a href="${p}"${(p === '/' ? path === '/' : path.startsWith(p)) && raw(' aria-current="page"')}>${t}</a>`)}</nav>
-    <form method="post" action="/logout"><button class="link">Sign out</button></form></header>
+    <form method="post" action="${user.role === 'member' ? '/community/logout' : '/logout'}"><button class="link">Sign out</button></form></header>
     <main>${testMode && user.role === 'admin' && h`<p class="banner">Test mode for ${testMode}: these messages are recorded but not sent until a provider is connected.</p>`}
     ${flash && h`<p class="flash" role="status">${flash}</p>`}${body}</main></body>`);
 }
@@ -22,6 +22,7 @@ export const field = (label, control, hint) => h`<label class="field"><span>${la
 export const input = (name, value = '', attrs = '') => h`<input name="${name}" value="${value}" ${raw(attrs)}>`;
 export const select = (name, options, chosen, attrs = '') => h`<select name="${name}" ${raw(attrs)}>${options.map(([v, t]) => h`<option value="${v}"${String(v) === String(chosen ?? '') && raw(' selected')}>${t}</option>`)}</select>`;
 export const check = (name, on, label) => h`<label class="check"><input type="checkbox" name="${name}" value="1"${on && raw(' checked')}><span>${label}</span></label>`;
+export const filePicker = (types = '.csv,.tsv,.txt,.xlsx,.xls,.xlsb,.xlsm,.ods', label = 'File') => field(label, h`<input type="file" accept="${types}" data-into="csv">`);
 export const table = (heads, rows, empty) => rows.length
   ? h`<div class="scroll"><table><thead><tr>${heads.map((x) => h`<th>${x}</th>`)}</tr></thead><tbody>${rows.map((r) => h`<tr>${r.map((c) => h`<td>${c}</td>`)}</tr>`)}</tbody></table></div>`
   : h`<p class="empty">${empty}</p>`;

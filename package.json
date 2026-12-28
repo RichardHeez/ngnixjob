@@ -11,6 +11,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@e965/xlsx": "0.20.3",
     "@netlify/blobs": "^11.1.15",
     "@netlify/database": "^2.0.6",
     "@netlify/server": "^0.2.4",

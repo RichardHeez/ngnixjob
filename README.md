@@ -38,8 +38,8 @@ Deploy previews can contain a copy of the real data. Keep them private.
 
 ## How attendance works
 
-- Check-in opens an hour before each service and closes when it ends.
-- **QR code:** a new phone chooses its country (yours is already selected) and enters its number once. After that, scanning checks the person in without typing.
+- Check-in opens an hour before each service and closes when it ends. For a group meeting it is open on the day, once the meeting has been opened under **Groups**.
+- **One QR code for everything:** people scan it and enter their phone number. Next time they only confirm it. The number finds their record, and attendance goes to the service or group meeting that is on. If both are on, they choose.
 - **Tablet:** open `/checkin?kiosk=1` at the door.
 - **Text or WhatsApp:** people send `HERE` (or `HERE Ama Mensah` the first time). Point your provider's incoming-message webhook at the address in Settings.
 - **Door counter or camera:** it can post its total to the address in Settings. This gives a headcount, not names.
@@ -48,13 +48,27 @@ The QR code can be opened anywhere, so someone could check in from home. Compari
 
 Someone is flagged after missing the chosen number of weeks in a row. Services where nobody checked in are ignored. People who have never checked in are not flagged.
 
+## Importing people
+
+**People > Import** reads Excel (all versions from 95 on), OpenDocument, CSV and phone contacts (vCard). Dutch, French and English headings are recognised, and you check the columns before saving. Importing twice is safe: people already saved are skipped, not changed.
+
+## Groups, roles and teachings
+
+- **Groups:** a person can be in several. Each has a head, chosen from your people, and optionally a sign-in account that manages it. That account sees the members' names and phone numbers, records meetings and notes, and gets their follow-ups.
+- **Teachings:** admins write them; every group manager can read and print them, and link them to a meeting.
+- **Roles and responsibilities** (in Settings) describe what people do in the church. They don't change what an account can open.
+
+## Community
+
+A private feed with posts, photos, comments and likes, for the whole church or one group. Members join with a personal link: create it on their page, or send everyone theirs with `{community_link}` in an announcement. A phone number alone never signs anyone in. Admins can pin, delete and handle reports. Setting a person to Inactive closes their access.
+
 ## Giving
 
 Admins and treasurers can open **Giving**. Leaders cannot.
 
 1. In **Settings**, add the church's IBAN.
 2. Give each person their own reference (on their Giving page), or send it to everyone with an announcement that contains `{iban}` and `{giving_reference}`.
-3. Export transactions from your bank as CSV and use **Import bank file**. Repeating dates is safe.
+3. Export transactions from your bank as CSV or Excel and use **Import bank file**. Repeating dates is safe.
 
 A transfer is linked by its reference, then by a bank account linked before. Anything else waits under **Transfers to link**. Matching names are only suggested, never linked without a person checking.
 

@@ -1,6 +1,8 @@
 import QRCode from 'qrcode';
 import { h, raw, csvCell, localMs } from './lib.js';
-import { field, input, select, check, table } from './views.js';
+import { field, input, select, check, table, filePicker } from './views.js';
+import { personPicker } from './picker.js';
+import { asCsv } from './files.js';
 import { KINDS, METHODS, reference, showIban, paymentQr, parseCents, parseDay, nameKey, readBankFile, readGifts } from './giving.js';
 
 const KIND = Object.fromEntries(KINDS);
@@ -18,15 +20,7 @@ export function givingPages(app, { db, only, page, go, need, text, int, now }) {
     return [...new Set([...all, y, today(req).slice(0, 4)])].sort().reverse().map((x) => [x, x]);
   };
   const yearForm = async (req, y) => h`<form class="filters">${select('year', await years(req, y), y, 'aria-label="Year"')}<button class="quiet">Show</button></form>`;
-  // One shared list of names; the number after # says exactly who is meant.
-  const names = async () => { const all = await db.all('SELECT id,name FROM people ORDER BY lower(name)'); return { all, list: h`<datalist id="people">${all.map((p) => h`<option value="${p.name} #${p.id}">`)}</datalist>` }; };
-  const personField = (value = '') => field('Person', input('person', value, 'list="people" autocomplete="off" placeholder="Start typing a name"'));
-  async function personOf(req) {
-    const v = text(req.body.person);
-    if (!v) return null;
-    const id = v.match(/#(\d{1,9})$/)?.[1];
-    return need(id && await db.get('SELECT id,name FROM people WHERE id=?', +id), 'Choose the person from the list that appears while you type.');
-  }
+  const { names, personField, personOf } = personPicker(db, { need, text });
   const kindOf = (req) => (KIND[req.body.kind] ? req.body.kind : 'offering');
   const giftRow = (req) => (g) => [showDay(g.day), g.person_id ? h`<a href="/giving/person/${g.person_id}">${g.name}</a>` : g.payer || 'Not linked', KIND[g.kind], METHODS[g.method], money(req, g.cents), h`<a href="/giving/gift/${g.id}">Edit</a>`];
   const GIFT_HEADS = ['Date', 'From', 'For', 'How', 'Amount', ''];
@@ -133,10 +127,13 @@ export function givingPages(app, { db, only, page, go, need, text, int, now }) {
   });
 
   // ---------- Bank file ----------
-  app.get('/giving/import', staff, (req, res) => page(req, res, 'Import bank file', h`<h1>Import bank file</h1><p>In your bank’s website, export the church account’s transactions as a CSV file. Overlapping dates are fine: a transfer is never counted twice.</p>
-    <form method="post" class="narrow">${field('CSV file', h`<input type="file" accept=".csv,.txt,text/csv" data-into="csv">`)}${field('Or paste it here', h`<textarea name="csv" id="csv" rows="6" required></textarea>`)}<button>Next: check columns</button></form>`));
+  app.get('/giving/import', staff, (req, res) => page(req, res, 'Import bank file', h`<h1>Import bank file</h1><p>In your bank’s website, export the church account’s transactions as CSV or Excel. Overlapping dates are fine: a transfer is never counted twice.</p>
+    <form method="post" class="narrow">${filePicker()}${field('Or paste it here', h`<textarea name="csv" id="csv" rows="6" required></textarea>`)}<button>Next: check columns</button></form>`));
   const LABELS = { day: 'Date', amount: 'Amount', payer: 'Name of the giver', iban: 'Account of the giver', message: 'Message' };
-  const fileOf = (req) => need(readBankFile(String(req.body.csv ?? '')), 'We couldn’t find a heading row with a date and an amount. Export the file as CSV and try again.');
+  const fileOf = (req) => {
+    try { req.body.csv = asCsv(req.body.csv); } catch { need(false, 'We couldn’t open that file. If it has a password, remove it and try again.'); }
+    return need(readBankFile(req.body.csv), 'We couldn’t find a heading row with a date and an amount. Export the file again as CSV or Excel.');
+  };
   const defaultKind = (req) => (KIND[req.body.kind] ? req.body.kind : 'tithe');
   app.post('/giving/import', staff, (req, res) => {
     const file = fileOf(req), got = readGifts(file, file.columns, { kind: 'tithe', ownIban: req.s.iban });

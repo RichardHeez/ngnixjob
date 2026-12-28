@@ -4,11 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
 import { token } from './db.js';
 import { h, raw, sha, hashPassword, checkPassword, parseLocal, localMs, fmt, parseCsv, csvCell } from './lib.js';
-import { COUNTRIES, isCountry, countryName, normalPhone, phoneCountry, zonesOf } from './countries.js';
+import { COUNTRIES, isCountry, countryName, normalPhone, phoneCountry, showPhone, zonesOf } from './countries.js';
+import { asCsv, readTable, guessPeople, statusOf, PEOPLE_COLUMNS } from './files.js';
 import { fillText } from './core.js';
 import { normalIban, showIban } from './giving.js';
 import { givingPages } from './giving-pages.js';
-import { APP, adminPage, publicPage, field, input, select, check, table, attendanceChart } from './views.js';
+import { communityPages } from './community-pages.js';
+import { groupPages, ids } from './group-pages.js';
+import { APP, adminPage, publicPage, field, input, select, check, table, filePicker, attendanceChart } from './views.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const CHANNELS = [['sms', 'SMS'], ['whatsapp', 'WhatsApp'], ['email', 'Email']];
@@ -29,7 +32,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     next();
   });
   app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
-  app.use(express.urlencoded({ extended: false, limit: '3mb' }), express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '12mb' }), express.json({ limit: '100kb' }));
   app.use(async (req, res, next) => {
     req.body ??= {};
     // Cross-site form posts are refused. Webhooks authenticate with their secret instead.
@@ -78,7 +81,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     let flash = ''; try { flash = decodeURIComponent(req.cookies.flash ?? ''); } catch { /* ignore a damaged cookie */ }
     if (flash) res.clearCookie('flash');
     const missing = CHANNELS.filter(([c]) => !core.senders[c]).map(([, n]) => n).join(', ');
-    res.send(String(adminPage({ title, church: req.s.church_name, user: req.user, path: req.path, flash, testMode: missing }, body)));
+    res.send(String(adminPage({ title, church: req.s.church_name, user: req.user ?? { role: 'member' }, path: req.path, flash, testMode: missing }, body)));
   };
   const pub = (req, res, title, body, head) => res.send(String(publicPage({ title, church: req.s.church_name, head }, body)));
   const anyUser = () => db.get('SELECT 1 FROM users LIMIT 1');
@@ -142,10 +145,10 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   });
 
   // ---------- Public check-in ----------
-  const done = (req, res, r, kiosk) => pub(req, res, 'Checked in', h`<div class="tick-big" aria-hidden="true">✓</div>
+  const done = (req, res, r, kiosk, meeting) => pub(req, res, 'Checked in', h`<div class="tick-big" aria-hidden="true">✓</div>
     <h1>${r.result === 'again' ? 'You’re already checked in' : 'You’re checked in'}</h1><p>${r.service.name}</p>
     ${kiosk ? h`<p data-reload="/checkin?kiosk=1">Next person in a moment…</p><p><a href="/checkin?kiosk=1">Next person</a></p>`
-      : h`<form method="post" action="/checkin/guests">${field('People with you who have no phone', input('guests', '0', 'type="number" min="0" max="20" inputmode="numeric"'), 'Children, for example.')}<button class="quiet">Update</button></form>
+      : h`${!meeting && h`<form method="post" action="/checkin/guests">${field('People with you who have no phone', input('guests', '0', 'type="number" min="0" max="20" inputmode="numeric"'), 'Children, for example.')}<button class="quiet">Update</button></form>`}
       <form method="post" action="/checkin/forget"><button class="link">Not you? Use another number</button></form>`}`);
   const closed = async (req, res) => {
     const n = await db.get('SELECT * FROM services WHERE cancelled=0 AND starts_at>? ORDER BY starts_at LIMIT 1', now());
@@ -163,27 +166,41 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     <button>Check in</button></form><p><a href="/checkin${kiosk ? '?kiosk=1' : ''}">Wrong number?</a></p>`;
   const known = async (req) => req.cookies.pid && await db.get('SELECT * FROM people WHERE token=?', req.cookies.pid);
 
+  const todaysMeetings = (req, personId = 0) => db.all(`SELECT m.*, g.name, EXISTS(SELECT 1 FROM group_members WHERE group_id=g.id AND person_id=?) AS member
+    FROM meetings m JOIN groups g ON g.id=m.group_id WHERE m.day=? ORDER BY lower(g.name)`, personId, new Date(localMs(now(), req.s.timezone)).toISOString().slice(0, 10));
   app.get('/checkin', async (req, res) => {
     const kiosk = req.query.kiosk === '1';
-    if (!await core.currentService()) return closed(req, res);
+    if (!await core.currentService() && !(await todaysMeetings(req)).length) return closed(req, res);
     const p = !kiosk && await known(req);
-    // A returning phone checks itself in as soon as the page opens.
-    if (p) return pub(req, res, 'Check in', h`<h1>Hello ${p.name.split(' ')[0]}</h1><form method="post" action="/checkin" data-auto><input type="hidden" name="remembered" value="1"><button>Check in</button></form>
-      <form method="post" action="/checkin/forget"><button class="link">Not you? Use another number</button></form>`);
+    // A returning phone only has to confirm the number it used before.
+    if (p?.phone) return pub(req, res, 'Check in', h`<h1>Hello ${p.name.split(' ')[0]}</h1><p>Is this still your number?</p><p class="ref">${showPhone(p.phone)}</p><form method="post" action="/checkin"><input type="hidden" name="remembered" value="1"><button>Yes, check me in</button></form>
+      <form method="post" action="/checkin/forget"><button class="link">No, use another number</button></form>`);
     pub(req, res, 'Check in', phoneForm(kiosk, req.s.country));
   });
+  // One QR code serves everything: the phone number finds the person, then the service or meeting that is on now.
   // A whole congregation can share one Wi-Fi address, so this limit is generous.
   app.post('/checkin', limit(1500, 10), async (req, res) => {
-    const kiosk = req.body.kiosk === '1', guests = int(req.body.guests, 0, 20);
-    const person = req.body.remembered === '1' && await known(req);
-    const phone = person ? null : phoneOf(req);
-    if (!person && !phone) return pub(req, res, 'Check in', phoneForm(kiosk, chosen(req), 'That doesn’t look like a phone number. Check the country too.', text(req.body.phone, 30)));
-    const r = await core.checkIn({ person: person || undefined, phone, name: text(req.body.name, 80), consent: req.body.consent === '1', guests, method: kiosk ? 'tablet' : 'qr' });
+    const b = req.body, kiosk = b.kiosk === '1', guests = int(b.guests, 0, 20), name = text(b.name, 80), consent = b.consent === '1';
+    const person = b.remembered === '1' && await known(req), phone = person ? null : phoneOf(req);
+    if (!person && !phone) return pub(req, res, 'Check in', phoneForm(kiosk, chosen(req), 'That doesn’t look like a phone number. Check the country too.', text(b.phone, 30)));
+    const who = person || await db.get('SELECT * FROM people WHERE phone=?', phone);
+    const service = await core.currentService(), meetings = await todaysMeetings(req, who?.id);
+    let places = [...(service ? [{ key: 'service', name: service.name }] : []), ...meetings.filter((m) => m.member).map((m) => ({ key: `m${m.id}`, name: m.name, meeting: m }))];
+    if (!places.length) places = meetings.map((m) => ({ key: `m${m.id}`, name: m.name, meeting: m }));
+    if (!places.length) return closed(req, res);
+    if (!who && !name) return pub(req, res, 'Welcome', newForm(kiosk, phone, guests));
+    const place = places.length === 1 ? places[0] : places.find((x) => x.key === b.place);
+    if (!place) {
+      const keep = Object.entries({ phone, name, guests, consent: consent && 1, kiosk: kiosk && 1, remembered: person && 1 }).filter(([, v]) => v);
+      return pub(req, res, 'Check in', h`<h1>Where are you today?</h1><form method="post" action="/checkin" class="stack">${keep.map(([k, v]) => h`<input type="hidden" name="${k}" value="${v}">`)}${places.map((x) => h`<button name="place" value="${x.key}">${x.name}</button>`)}</form>`);
+    }
+    const ask = { person: person || undefined, phone, name, consent };
+    const r = place.meeting ? await core.joinMeeting(place.meeting, ask) : await core.checkIn({ ...ask, guests, method: kiosk ? 'tablet' : 'qr' });
     if (r.result === 'closed') return closed(req, res);
     if (r.result === 'unknown') return pub(req, res, 'Welcome', newForm(kiosk, phone, guests));
     if (r.first) kick(res);
     if (!kiosk && !person) cookie(res, 'pid', r.person.token, 400);
-    done(req, res, r, kiosk);
+    done(req, res, r, kiosk, !!place.meeting);
   });
   app.post('/checkin/guests', async (req, res) => {
     const p = await known(req), s = await core.currentService();
@@ -231,6 +248,10 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
 
   app.post('/webhooks/tick/:secret', hook, (req, res) => { kick(res); res.status(202).end(); });
 
+  const { rolesOf, meetingsOf } = groupPages(app, { db, core, only, page, go, need, text, int });
+
+  const { accessOf } = communityPages(app, { db, core, page, pub, go, need, text, int, limit, cookie, phoneOf, phoneFields, only, when, background });
+
   // ---------- Dashboard ----------
   const TOTAL = '(SELECT coalesce(sum(1+guests),0) FROM attendance WHERE service_id=s.id)';
   app.get('/', admin, async (req, res) => {
@@ -252,55 +273,78 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   });
 
   // ---------- People ----------
-  const groupOpts = async () => [['', 'No group'], ...(await db.all('SELECT id,name FROM groups ORDER BY name')).map((g) => [g.id, g.name])];
+  const groupOpts = async () => (await db.all('SELECT id,name FROM groups ORDER BY lower(name)')).map((g) => [g.id, g.name]);
   app.get('/people', admin, async (req, res) => {
     const find = text(req.query.q), status = text(req.query.status), group = text(req.query.group), off = int(req.query.from, 0, 1e6);
     const like = `%${find.replace(/[\\%_]/g, '\\$&')}%`, digits = find.replace(/\D/g, '').replace(/^0+/, '');
-    const where = `(?='' OR p.name ILIKE ? ESCAPE '\\' OR (?<>'' AND p.phone ILIKE ?)) AND (?='' OR p.status=?) AND (?='' OR p.group_id=?)`;
+    const where = `(?='' OR p.name ILIKE ? ESCAPE '\\' OR (?<>'' AND p.phone ILIKE ?)) AND (?='' OR p.status=?) AND (?='' OR EXISTS(SELECT 1 FROM group_members WHERE person_id=p.id AND group_id=?))`;
     const args = [find, like, digits, `%${digits}%`, status, status, group, int(group, 0, 1e9)];
     const total = (await db.get(`SELECT count(*) n FROM people p WHERE ${where}`, ...args)).n;
-    const rows = await db.all(`SELECT p.*, g.name grp, (SELECT max(v.starts_at) FROM attendance a JOIN services v ON v.id=a.service_id WHERE a.person_id=p.id) last
-      FROM people p LEFT JOIN groups g ON g.id=p.group_id WHERE ${where} ORDER BY p.name LIMIT 100 OFFSET ?`, ...args, off);
+    const rows = await db.all(`SELECT p.*, (SELECT string_agg(g.name, '; ' ORDER BY g.name) FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.person_id=p.id) AS grp, (SELECT max(v.starts_at) FROM attendance a JOIN services v ON v.id=a.service_id WHERE a.person_id=p.id) last
+      FROM people p WHERE ${where} ORDER BY p.name LIMIT 100 OFFSET ?`, ...args, off);
     const more = (n) => `/people?${new URLSearchParams({ q: find, status, group, from: n })}`;
     page(req, res, 'People', h`<div class="head"><h1>People</h1><div class="actions"><a class="btn quiet" href="/people/import">Import</a><a class="btn quiet" href="/people.csv">Export</a><a class="btn" href="/people/new">Add person</a></div></div>
-      <form class="filters">${input('q', find, 'type="search" placeholder="Name or phone" aria-label="Search"')}${select('status', [['', 'Everyone'], ...STATUSES], status, 'aria-label="Status"')}${select('group', [['', 'All groups'], ...(await groupOpts()).slice(1)], group, 'aria-label="Group"')}<button class="quiet">Search</button></form>
+      <form class="filters">${input('q', find, 'type="search" placeholder="Name or phone" aria-label="Search"')}${select('status', [['', 'Everyone'], ...STATUSES], status, 'aria-label="Status"')}${select('group', [['', 'All groups'], ...await groupOpts()], group, 'aria-label="Group"')}<button class="quiet">Search</button></form>
       <p class="muted">${total} ${total === 1 ? 'person' : 'people'}</p>
       ${table(['Name', 'Phone', 'Status', 'Group', 'Last here'], rows.map((p) => [h`<a href="/people/${p.id}">${p.name}</a>`, p.phone ?? '–', Object.fromEntries(STATUSES)[p.status], p.grp ?? '–', p.last ? when(req, p.last, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not yet']), 'Nobody matches. Add someone, or import your list.')}
       <p>${off > 0 && h`<a href="${more(Math.max(0, off - 100))}">Previous</a> `}${off + 100 < total && h`<a href="${more(off + 100)}">Next 100</a>`}</p>`);
   });
   app.get('/people.csv', admin, async (req, res) => {
-    const rows = await db.all('SELECT p.*, g.name grp FROM people p LEFT JOIN groups g ON g.id=p.group_id ORDER BY p.name');
-    res.attachment('people.csv').type('text/csv').send([['name', 'phone', 'email', 'status', 'group', 'messages', 'notes'], ...rows.map((p) => [p.name, p.phone, p.email, p.status, p.grp, p.consent ? 'yes' : 'no', p.notes])].map((r) => r.map(csvCell).join(',')).join('\r\n'));
+    const rows = await db.all(`SELECT p.*, (SELECT string_agg(g.name, '; ' ORDER BY g.name) FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.person_id=p.id) AS grp, (SELECT string_agg(r.name, '; ' ORDER BY r.name) FROM person_roles x JOIN church_roles r ON r.id=x.role_id WHERE x.person_id=p.id) AS roles FROM people p ORDER BY p.name`);
+    res.attachment('people.csv').type('text/csv').send([['name', 'phone', 'email', 'status', 'group', 'roles', 'messages', 'notes'], ...rows.map((p) => [p.name, p.phone, p.email, p.status, p.grp, p.roles, p.consent ? 'yes' : 'no', p.notes])].map((r) => r.map(csvCell).join(',')).join('\r\n'));
   });
-  app.get('/people/import', admin, async (req, res) => page(req, res, 'Import', h`<h1>Import people</h1><p>Use a CSV file with a heading row: <b>name</b>, <b>phone</b>, and optionally <b>email</b>, <b>status</b>, <b>group</b>. Phone numbers already saved are skipped.</p>
-    <form method="post" class="narrow">${field('CSV file', h`<input type="file" accept=".csv,text/csv" data-into="csv">`)}${field('Or paste it here', h`<textarea name="csv" id="csv" rows="8" required></textarea>`)}${countryField('Country of the phone numbers', req.s.country, 'Numbers that start with + or 00 keep their own country.')}
-    ${check('consent', false, 'Everyone on this list has agreed to receive messages from the church')}<button>Import</button></form>`));
+  app.get('/people/import', admin, async (req, res) => page(req, res, 'Import people', h`<h1>Import people</h1><p>Use an export from another church app, a spreadsheet, or your phone’s contacts. Excel (new and old), OpenDocument, CSV and contact files (vCard) all work. You check the columns before anything is saved.</p>
+    <form method="post" class="narrow">${filePicker('.csv,.tsv,.txt,.xlsx,.xls,.xlsb,.xlsm,.ods,.vcf')}${field('Or paste a list here', h`<textarea name="csv" id="csv" rows="6" required></textarea>`, 'The first row must have headings.')}<button>Next: check columns</button></form>`));
+  const readList = (req) => {
+    let csv; try { csv = asCsv(req.body.csv); } catch { throw new Bad('We couldn’t open that file. If it has a password, remove it and try again.'); }
+    const [head, ...rows] = readTable(csv);
+    need(head && rows.length, 'That file has no people in it. The first row must have headings, with one person on each row below.');
+    need(rows.length <= 20000, 'That’s more than 20,000 rows. Split the file and import it in parts.');
+    return { csv, head, rows };
+  };
+  const cut = (v) => v.split(/[;|]/).map((x) => x.trim().slice(0, 80)).filter(Boolean);
+  const readRow = (req, cols) => (r, i) => {
+    const at = (k, max = 200) => (cols[k] >= 0 ? r[cols[k]] ?? '' : '').trim().slice(0, max);
+    // Keep the first valid number when a cell holds several.
+    const phone = at('phone').split(/[;,|]| \/ |:::/).map((x) => phoneOf(req, x)).find(Boolean) ?? null;
+    return { row: i + 2, name: (at('name') || `${at('first')} ${at('last')}`.trim()).slice(0, 80), phone, email: emailOf(at('email')), status: statusOf(at('status')), groups: cut(at('groups')), roles: cut(at('roles')), notes: at('notes', 2000) };
+  };
   app.post('/people/import', admin, async (req, res) => {
-    const [head, ...rows] = parseCsv(String(req.body.csv ?? ''));
-    const col = (head ?? []).map((x) => x.toLowerCase()), at = (r, n) => (col.includes(n) ? r[col.indexOf(n)] ?? '' : '').slice(0, 200);
-    need(col.includes('name'), 'The first row must have a "name" heading.');
-    const good = [], skipped = [];
-    rows.forEach((r, i) => {
-      const name = at(r, 'name'), phone = phoneOf(req, at(r, 'phone')), email = emailOf(at(r, 'email')), status = at(r, 'status').toLowerCase();
-      if (!name || (!phone && !email)) return skipped.push(i + 2);
-      good.push({ row: i + 2, name, phone, email, grp: at(r, 'group'), status: STATUSES.some(([x]) => x === status) ? status : 'member' });
-    });
-    skipped.push(...(await core.importPeople(good, req.body.consent === '1')).map((r) => r.row));
-    skipped.sort((a, b) => a - b);
-    go(res, '/people', `${rows.length - skipped.length} added.${skipped.length ? ` ${skipped.length} skipped (already saved, or missing a name or a valid phone or email): rows ${skipped.slice(0, 15).join(', ')}${skipped.length > 15 ? '…' : ''}.` : ''}`);
+    const { csv, head, rows } = readList(req), cols = guessPeople(head), sample = rows.slice(0, 5).map(readRow(req, cols));
+    const options = [[-1, 'Not in the file'], ...head.map((n, i) => [i, n || `Column ${i + 1}`])];
+    page(req, res, 'Check columns', h`<h1>Check columns</h1><p>${rows.length} ${rows.length === 1 ? 'row' : 'rows'} found. This is how the first ones will be saved:</p>
+      <section>${table(['Name', 'Phone', 'Email', 'Status', 'Groups', 'Roles'], sample.map((p) => [p.name || 'Missing', p.phone ?? '–', p.email ?? '–', Object.fromEntries(STATUSES)[p.status], p.groups.join(', ') || '–', p.roles.join(', ') || '–']))}</section>
+      <form method="post" action="/people/import/save" class="narrow"><textarea name="csv" hidden>${raw('\n')}${csv}</textarea>${Object.entries(PEOPLE_COLUMNS).map(([k, [label]]) => field(label, select(k, options, cols[k])))}
+      ${countryField('Country of the phone numbers', req.s.country, 'Numbers that start with + or 00 keep their own country.')}${check('consent', false, 'Everyone on this list has agreed to receive messages from the church')}
+      <p class="muted">People already saved are skipped, so importing twice is safe. New groups and roles are created for you.</p><button>Import ${rows.length} ${rows.length === 1 ? 'person' : 'people'}</button></form>`);
   });
-  const personForm = async (p, country) => h`<form method="post" class="narrow">${field('Full name', input('name', p.name, 'required maxlength="80"'))}${phoneFields(phoneCountry(p.phone) ?? country, 'Phone', p.phone ?? '', '')}
-    ${field('Email', input('email', p.email ?? '', 'type="email"'))}${field('Status', select('status', STATUSES, p.status))}${field('Group', select('group_id', await groupOpts(), p.group_id))}
-    ${field('Notes', h`<textarea name="notes" rows="3">${p.notes}</textarea>`)}${check('consent', p.consent, 'Agreed to receive messages')}<button>Save</button></form>`;
+  app.post('/people/import/save', admin, async (req, res) => {
+    const { head, rows } = readList(req), cols = Object.fromEntries(Object.keys(PEOPLE_COLUMNS).map((k) => [k, int(req.body[k], -1, head.length - 1)]));
+    need(cols.name >= 0 || cols.first >= 0 || cols.last >= 0, 'Choose the column with the names.');
+    const all = rows.map(readRow(req, cols)), good = all.filter((p) => p.name && (p.phone || p.email)), bad = all.filter((p) => !p.name || !(p.phone || p.email));
+    const there = await core.importPeople(good, req.body.consent === '1');
+    const list = (x) => `${x.slice(0, 15).map((p) => p.row).join(', ')}${x.length > 15 ? '…' : ''}`;
+    go(res, '/people', `${good.length - there.length} added.${there.length ? ` ${there.length} already saved.` : ''}${bad.length ? ` ${bad.length} skipped, with no name or no valid phone or email: rows ${list(bad)}.` : ''}`);
+  });
+  const personForm = async (p, country) => { const groups = await groupOpts(), member = new Set((await db.all('SELECT group_id FROM group_members WHERE person_id=?', p.id ?? 0)).map((x) => x.group_id)); return h`<form method="post" class="narrow">${field('Full name', input('name', p.name, 'required maxlength="80"'))}${phoneFields(phoneCountry(p.phone) ?? country, 'Phone', p.phone ?? '', '')}
+    ${field('Email', input('email', p.email ?? '', 'type="email"'))}${field('Status', select('status', STATUSES, p.status))}${groups.length > 0 && h`<fieldset><legend>Groups</legend>${groups.map(([id, name]) => h`<label class="check"><input type="checkbox" name="groups" value="${id}"${member.has(id) && raw(' checked')}><span>${name}</span></label>`)}</fieldset>`}
+    ${field('Notes', h`<textarea name="notes" rows="3">${p.notes}</textarea>`)}${check('consent', p.consent, 'Agreed to receive messages')}<button>Save</button></form>`; };
+  const setGroups = async (id, list) => {
+    await db.run('DELETE FROM group_members WHERE person_id=? AND group_id<>ALL(?::int[])', id, list);
+    await db.run('INSERT INTO group_members SELECT id, ?::int FROM groups WHERE id=ANY(?::int[]) ON CONFLICT DO NOTHING', id, list);
+  };
   const readPerson = async (req) => {
     const b = req.body, phone = text(b.phone) ? need(phoneOf(req), 'That phone number isn’t valid.') : null, email = text(b.email) ? need(emailOf(b.email), 'That email isn’t valid.') : null;
     const dup = phone && await db.get('SELECT id,name FROM people WHERE phone=? AND id<>?', phone, int(req.params.id, 0, 1e9));
     need(!dup, `${dup?.name} already has that phone number.`);
-    const g = await db.get('SELECT id FROM groups WHERE id=?', int(b.group_id, 0, 1e9));
-    return { name: need(text(b.name, 80), 'Enter a name.'), phone, email, status: STATUSES.some(([x]) => x === b.status) ? b.status : 'visitor', group_id: g?.id ?? null, consent: b.consent === '1' ? 1 : 0, notes: text(b.notes, 2000) };
+    return { name: need(text(b.name, 80), 'Enter a name.'), phone, email, status: STATUSES.some(([x]) => x === b.status) ? b.status : 'visitor', groups: ids(b.groups), consent: b.consent === '1' ? 1 : 0, notes: text(b.notes, 2000) };
   };
   app.get('/people/new', admin, async (req, res) => page(req, res, 'Add person', h`<h1>Add person</h1>${await personForm({ name: '', status: 'visitor', notes: '' }, req.s.country)}`));
-  app.post('/people/new', admin, async (req, res) => go(res, `/people/${(await core.addPerson(await readPerson(req))).id}`, 'Saved.'));
+  app.post('/people/new', admin, async (req, res) => {
+    const p = await readPerson(req);
+    const id = await db.tx(async () => { const made = await core.addPerson(p); await setGroups(made.id, p.groups); return made.id; });
+    go(res, `/people/${id}`, 'Saved.');
+  });
   const one = (tbl) => async (req, res, next) => { req.row = await db.get(`SELECT * FROM ${tbl} WHERE id=?`, int(req.params.id, 0, 1e9)); req.row ? next() : res.status(404).send('Not found.'); };
   app.get('/people/:id', admin, one('people'), async (req, res) => {
     const p = req.row;
@@ -308,12 +352,13 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     const msgs = await db.all('SELECT * FROM messages WHERE person_id=? ORDER BY id DESC LIMIT 10', p.id);
     page(req, res, p.name, h`<div class="head"><h1>${p.name}</h1><a class="btn quiet" href="/giving/person/${p.id}">Giving</a></div><div class="cols"><section><h2>Details</h2>${await personForm(p, req.s.country)}
       <form method="post" action="/people/${p.id}/delete" data-confirm="Delete ${p.name} and all their history? This can’t be undone."><button class="link danger">Delete person</button></form></section>
-      <div><section><h2>Attendance</h2>${table(['Service', 'Date', 'With them'], seen.map((x) => [x.name, when(req, x.starts_at), x.guests]), 'Hasn’t checked in yet.')}</section>
+      <div>${await rolesOf(p)}${await accessOf(p)}<section><h2>Attendance</h2>${table(['Service', 'Date', 'With them'], seen.map((x) => [x.name, when(req, x.starts_at), x.guests]), 'Hasn’t checked in yet.')}</section><section><h2>Group meetings</h2>${await meetingsOf(p)}</section>
       <section><h2>Messages</h2>${table(['Message', 'By', 'Status'], msgs.map((m) => [m.body, chName[m.channel], MSG_STATUS[m.status]]), 'No messages yet.')}</section></div></div>`);
   });
   app.post('/people/:id', admin, one('people'), async (req, res) => {
     const p = await readPerson(req);
-    await db.run('UPDATE people SET name=?,phone=?,email=?,status=?,group_id=?,consent=?,notes=? WHERE id=?', p.name, p.phone, p.email, p.status, p.group_id, p.consent, p.notes, req.row.id);
+    await db.run('UPDATE people SET name=?,phone=?,email=?,status=?,consent=?,notes=? WHERE id=?', p.name, p.phone, p.email, p.status, p.consent, p.notes, req.row.id);
+    await setGroups(req.row.id, p.groups);
     if (!p.consent) await core.optOut(req.row.id);
     go(res, `/people/${req.row.id}`, 'Saved.');
   });
@@ -354,7 +399,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.get('/poster', admin, async (req, res) => {
     const svg = await QRCode.toString(`${baseUrl}/checkin`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
     page(req, res, 'QR poster', h`<div class="head noprint"><h1>QR poster</h1><div class="actions"><a class="btn quiet" href="/checkin?kiosk=1">Tablet check-in</a><button data-print>Print</button></div></div>
-      <p class="noprint">This code never changes. Print it once and use it at every service.</p><div class="poster"><h2>${req.s.church_name}</h2><p>Scan to check in</p>${raw(svg)}<p class="url">${baseUrl}/checkin</p></div>`);
+      <p class="noprint">This code never changes. Print it once and use it at every service and group meeting.</p><div class="poster"><h2>${req.s.church_name}</h2><p>Scan and confirm your phone number</p>${raw(svg)}<p class="url">${baseUrl}/checkin</p></div>`);
   });
 
   // ---------- Follow-up ----------
@@ -382,11 +427,11 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   });
 
   // ---------- Messages ----------
-  const audiences = async () => [['all', 'Everyone'], ['status:member', 'Members'], ['status:visitor', 'Visitors'], ...(await db.all('SELECT id,name FROM groups ORDER BY name')).map((g) => [`group:${g.id}`, `Group: ${g.name}`])];
+  const audiences = async () => [['all', 'Everyone'], ['status:member', 'Members'], ['status:visitor', 'Visitors'], ...(await db.all('SELECT id,name FROM groups ORDER BY name')).map((g) => [`group:${g.id}`, `Group: ${g.name}`]), ['heads', 'Group heads'], ...(await db.all('SELECT id,name FROM church_roles ORDER BY name')).map((r) => [`role:${r.id}`, `Role: ${r.name}`])];
   async function recipients(audience, channel) {
     const [k, v] = audience.split(':');
-    const f = k === 'status' ? 'status=?' : k === 'group' ? 'group_id=?' : `status<>'inactive'`;
-    return await db.all(`SELECT * FROM people WHERE consent=1 AND ${channel === 'email' ? 'email' : 'phone'} IS NOT NULL AND ${f}`, ...(k === 'all' ? [] : [k === 'group' ? +v : v]));
+    const f = { status: 'status=?', group: 'id IN (SELECT person_id FROM group_members WHERE group_id=?)', role: 'id IN (SELECT person_id FROM person_roles WHERE role_id=?)', heads: 'id IN (SELECT head_id FROM groups)', all: `status<>'inactive'` }[k];
+    return await db.all(`SELECT * FROM people WHERE consent=1 AND ${channel === 'email' ? 'email' : 'phone'} IS NOT NULL AND ${f}`, ...(v === undefined ? [] : [k === 'status' ? v : +v]));
   }
   app.get('/messages', admin, async (req, res) => {
     const rows = await db.all(`SELECT c.*, count(m.id) n, count(*) FILTER (WHERE m.status='sent') AS sent, count(*) FILTER (WHERE m.status='failed') AS failed, count(*) FILTER (WHERE m.status='queued') AS queued, count(*) FILTER (WHERE m.status='test') AS test
@@ -397,11 +442,11 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
       <section><h2>Automatic messages</h2>${table(['Person', 'Message', 'When', 'Status'], auto.map((m) => [h`<a href="/people/${m.person_id}">${m.name}</a>`, m.body, when(req, m.send_at), MSG_STATUS[m.status]]), 'Welcome and “we miss you” messages appear here.')}</section>`);
   });
   const compose = async (req, b) => h`<form method="post" action="/messages/preview" class="narrow">${field('Send by', select('channel', CHANNELS, b.channel))}${field('Send to', select('audience', await audiences(), b.audience), 'Only people who agreed to messages are included.')}
-    ${field('Email subject', input('subject', b.subject ?? '', 'maxlength="150"'), 'Used for email only.')}${field('Message', h`<textarea name="body" rows="6" required maxlength="1500">${b.body ?? ''}</textarea>`, '{first_name}, {name}, {church}, {iban} and {giving_reference} are filled in for each person.')}
+    ${field('Email subject', input('subject', b.subject ?? '', 'maxlength="150"'), 'Used for email only.')}${field('Message', h`<textarea name="body" rows="6" required maxlength="1500">${b.body ?? ''}</textarea>`, '{first_name}, {name}, {church}, {iban}, {giving_reference} and {community_link} are filled in for each person.')}
     ${field('Send at', input('send_at', b.send_at ?? '', 'type="datetime-local"'), 'Leave empty to send now.')}<button>Preview</button></form>`;
   app.get('/messages/new', admin, async (req, res) => {
     const e = await db.get('SELECT * FROM events WHERE id=?', int(req.query.event, 0, 1e9));
-    page(req, res, 'New announcement', h`<h1>New announcement</h1>${await compose(req, e ? { subject: e.title, body: `Hi {first_name}, you're invited to ${e.title} on ${when(req, e.starts_at)}${e.place && ` at ${e.place}`}. Details and RSVP: ${baseUrl}/e/${e.slug}` } : {})}`);
+    page(req, res, 'New announcement', h`<h1>New announcement</h1>${await compose(req, e ? { subject: e.title, body: `Hi {first_name}, you're invited to ${e.title} on ${when(req, e.starts_at)}${e.place && ` at ${e.place}`}. Details and RSVP: ${baseUrl}/e/${e.slug}` } : { audience: text(req.query.audience, 30) })}`);
   });
   const readCampaign = async (req) => {
     const b = req.body, channel = need(chName[b.channel] && b.channel, 'Choose how to send it.'), audience = need((await audiences()).find(([a]) => a === b.audience), 'Choose who to send it to.');
@@ -412,7 +457,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   };
   app.post('/messages/preview', admin, async (req, res) => {
     const c = await readCampaign(req), to = await recipients(c.audience, c.channel), first = to[0];
-    const sample = first ? fillText(c.body, first, req.s) : c.body;
+    const sample = (first ? fillText(c.body, first, req.s) : c.body).replaceAll('{community_link}', `${baseUrl}/join/${'x'.repeat(token().length)}`);
     // SMS is billed per part: 160 plain characters, or 70 once any special character is used.
     const plain = /^[\x20-\x7E\n\r£¥èéùìòÇØøÅåÆæßÉÄÖÑÜ§¿äöñüà€]*$/.test(sample) && !sample.includes('`');
     const segs = plain ? (sample.length <= 160 ? 1 : Math.ceil(sample.length / 153)) : (sample.length <= 70 ? 1 : Math.ceil(sample.length / 67));
@@ -483,14 +528,13 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
 
   // ---------- Settings ----------
   app.get('/settings', admin, async (req, res) => {
-    const s = req.s, users = await db.all('SELECT * FROM users ORDER BY name'), leaders = [['', 'No leader'], ...users.map((u) => [u.id, u.name])];
+    const s = req.s, users = await db.all('SELECT * FROM users ORDER BY name');
     const del = (what, id, msg) => h`<form method="post" action="/settings/${what}/${id}/delete" data-confirm="${msg}"><button class="link danger">Remove</button></form>`;
     page(req, res, 'Settings', h`<h1>Settings</h1>
       <section><h2>Weekly services</h2>${table(['Service', 'When', 'Minutes', ''], (await db.all('SELECT * FROM schedules ORDER BY weekday,time')).map((x) => [x.name, `${DAYS[x.weekday]} ${x.time}`, x.minutes, del('schedules', x.id, 'Remove this weekly service? Past attendance is kept.')]), 'Add the services you hold every week. Check-in then opens by itself.')}
         <form method="post" action="/settings/schedules" class="row">${field('Name', input('name', '', 'required placeholder="Sunday service"'))}${field('Day', select('weekday', DAYS.map((d, i) => [i, d])))}${field('Starts', input('time', '09:00', 'type="time" required'))}${field('Minutes', input('minutes', '150', 'type="number" min="15" max="1440" required'))}<button>Add</button></form></section>
-      <section><h2>Groups</h2><p>New follow-ups go to the leader of the person’s group.</p>${table(['Group', 'Leader', ''], (await db.all('SELECT * FROM groups ORDER BY name')).map((g) => [g.name, h`<form method="post" action="/settings/groups/${g.id}" class="inline">${select('leader_id', leaders, g.leader_id, 'aria-label="Leader"')}<button class="quiet">Save</button></form>`, del('groups', g.id, 'Remove this group? Its people are kept.')]), 'No groups yet.')}
-        <form method="post" action="/settings/groups" class="row">${field('Name', input('name', '', 'required placeholder="Youth"'))}${field('Leader', select('leader_id', leaders))}<button>Add</button></form></section>
-      <section><h2>Team</h2><p>Leaders only see the follow-ups given to them. Treasurers only see giving. Admins see everything.</p>${table(['Name', 'Email', 'Role', ''], users.map((u) => [u.name, u.email, Object.fromEntries(ROLES)[u.role], u.id !== req.user.id ? del('users', u.id, `Remove ${u.name}’s account?`) : 'You']))}
+      <section><h2>Roles and responsibilities</h2><p>Describe the roles in your church and choose who has them.</p><a class="btn quiet" href="/settings/roles">Open roles</a></section>
+      <section><h2>Team</h2><p>Leaders only see the follow-ups given to them and the groups they manage. Treasurers only see giving. Admins see everything.</p>${table(['Name', 'Email', 'Role', ''], users.map((u) => [u.name, u.email, Object.fromEntries(ROLES)[u.role], u.id !== req.user.id ? del('users', u.id, `Remove ${u.name}’s account?`) : 'You']))}
         <form method="post" action="/settings/users" class="row">${field('Name', input('name', '', 'required'))}${field('Email', input('email', '', 'type="email" required autocomplete="off"'))}${field('Password', input('password', '', 'type="password" minlength="10" required autocomplete="new-password"'))}${field('Role', select('role', ROLES))}<button>Add</button></form></section>
       <section><h2>Church and automatic messages</h2><form method="post" class="narrow">${field('Church name', input('church_name', s.church_name, 'required maxlength="80"'))}${countryField('Country', s.country, 'Selected first when people type a phone number. They can choose another.')}
         ${field('Time zone', select('timezone', Intl.supportedValuesOf('timeZone').concat(['UTC', s.timezone]).filter((x, i, a) => a.indexOf(x) === i).sort().map((x) => [x, x]), s.timezone))}
@@ -521,15 +565,8 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     await db.run('INSERT INTO schedules(name,weekday,time,minutes) VALUES(?,?,?,?)', need(text(b.name, 80), 'Enter a name.'), int(b.weekday, 0, 6), need(/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time) && b.time, 'Choose a time.'), int(b.minutes, 15, 1440, 120));
     await core.planServices(); go(res, '/settings', 'Weekly service added.');
   });
-  app.post('/settings/groups', admin, async (req, res) => {
-    const name = need(text(req.body.name, 80), 'Enter a name.'); need(!await db.get('SELECT 1 FROM groups WHERE lower(name)=lower(?)', name), 'That group already exists.');
-    await db.run('INSERT INTO groups(name,leader_id) VALUES(?,?)', name, await leaderId(req)); go(res, '/settings', 'Group added.');
-  });
-  const leaderId = async (req) => (await db.get('SELECT id FROM users WHERE id=?', int(req.body.leader_id, 0, 1e9)))?.id ?? null;
-  app.post('/settings/groups/:id', admin, one('groups'), async (req, res) => { await db.run('UPDATE groups SET leader_id=? WHERE id=?', await leaderId(req), req.row.id); go(res, '/settings', 'Leader saved.'); });
   app.post('/settings/users', admin, async (req, res) => { await saveUser(req.body, ROLES.some(([x]) => x === req.body.role) ? req.body.role : 'leader'); go(res, '/settings', 'Account added.'); });
   app.post('/settings/schedules/:id/delete', admin, one('schedules'), async (req, res) => { await db.tx(async () => { await replan(req.row.id); await db.run('DELETE FROM schedules WHERE id=?', req.row.id); }); go(res, '/settings', 'Removed.'); });
-  app.post('/settings/groups/:id/delete', admin, one('groups'), async (req, res) => { await db.run('DELETE FROM groups WHERE id=?', req.row.id); go(res, '/settings', 'Removed.'); });
   app.post('/settings/users/:id/delete', admin, one('users'), async (req, res) => { need(req.row.id !== req.user.id, 'You can’t remove your own account.'); await db.run('DELETE FROM users WHERE id=?', req.row.id); go(res, '/settings', 'Removed.'); });
 
   app.use(async (req, res) => res.status(404).send('Page not found.'));

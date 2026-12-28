@@ -14,12 +14,10 @@ export function normalPhone(input, country) {
   const p = parsePhoneNumberFromString(d, country);
   return p?.isPossible() ? p.number : null;
 }
+export const showPhone = (phone) => parsePhoneNumberFromString(phone ?? '')?.formatInternational() ?? phone;
 export const phoneCountry = (phone) => (phone && parsePhoneNumberFromString(phone)?.country) || null;
 
 export function zonesOf(country) {
   const l = new Intl.Locale(`und-${country}`);
   return l.getTimeZones?.() ?? l.timeZones ?? [];
 }
-/** Older installs stored a dialling code instead of a country. */
-export const countryForCode = (code) =>
-  ['US', 'GB', 'IT', 'NO', 'RU', 'AU', 'MA', 'FI', ...getCountries()].find((c) => getCountryCallingCode(c) === code) ?? 'BE';

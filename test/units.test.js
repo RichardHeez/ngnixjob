@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalPhone } from '../src/countries.js';
 import { reference, personFromReference, normalIban, parseCents, parseDay, readBankFile } from '../src/giving.js';
+import { asCsv, readTable, guessPeople } from '../src/files.js';
+import { createRequire } from 'node:module';
 import { parseCsv, csvCell, parseLocal, h } from '../src/lib.js';
 
 test('phone numbers people type become one format', () => {
@@ -39,4 +41,23 @@ test('bank columns are found in Dutch and French, below introductory lines', () 
   assert.deepEqual(nl.columns, { day: 0, iban: 1, payer: 2, amount: 3, message: 4 }); assert.equal(nl.rows.length, 1);
   assert.deepEqual(readBankFile("Date de comptabilisation;Montant;Compte contrepartie;Nom contrepartie;Communications\n1;2;3;4;5").columns, { day: 0, amount: 1, iban: 2, payer: 3, message: 4 });
   assert.equal(readBankFile('hello'), null);
+});
+const XLSX = createRequire(import.meta.url)('@e965/xlsx');
+test('every spreadsheet version and contact file becomes the same list', () => {
+  const rows = [['Prénom', 'Nom', 'GSM', 'Date'], ['André', 'Maes; Jr', 32470123456, new Date(Date.UTC(2026, 10, 1))]];
+  const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([]), 'Empty'); XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows, { UTC: true }), 'People');
+  for (const bookType of ['xlsx', 'xlsb', 'xlsm', 'biff8', 'ods']) {
+    const got = readTable(asCsv(`base64:${XLSX.write(book, { type: 'base64', bookType })}`));
+    assert.deepEqual(got, [['Prénom', 'Nom', 'GSM', 'Date'], ['André', 'Maes; Jr', '32470123456', '2026-11-01']], bookType);
+  }
+  assert.equal(readTable(asCsv(XLSX.write(book, { type: 'string', bookType: 'xlml' })))[1][2], '32470123456');
+  assert.deepEqual(readTable(asCsv('<html><table><tr><td>Naam</td><td>GSM</td></tr><tr><td>Ama</td><td>0470123456</td></tr></table></html>')), [['Naam', 'GSM'], ['Ama', '0470123456']]);
+  // Excel 95: the library writes accents as "_", so put the real Windows letter back before reading.
+  const old = XLSX.write(book, { type: 'buffer', bookType: 'biff5' }); old[old.indexOf('Andr_') + 4] = 0xE9;
+  assert.equal(readTable(asCsv(`base64:${old.toString('base64')}`))[1][0], 'André');
+  const cards = 'BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Maes;Andr=C3=\r\n=A9\r\nTEL;HOME:02 123 45 67\r\nTEL;CELL:0470 12 34 56\r\nEND:VCARD\r\nBEGIN:VCARD\nVERSION:4.0\nFN:Ama Men\n sah\nitem1.TEL;TYPE=cell;VALUE=uri:tel:+32470000001\nEMAIL:a@x.be\nEND:VCARD';
+  assert.deepEqual(readTable(asCsv(cards)), [['name', 'phone', 'email'], ['André Maes', '0470 12 34 56', ''], ['Ama Mensah', '+32470000001', 'a@x.be']]);
+  const g = guessPeople(['Voornaam', 'Achternaam', 'GSM-nummer', 'E-mail', 'Celgroep']);
+  assert.deepEqual([g.first, g.last, g.phone, g.email, g.groups, g.name], [0, 1, 2, 3, 4, -1]);
+  assert.equal(guessPeople(['Nom', 'Téléphone']).name, 0);
 });

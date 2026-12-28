@@ -1,4 +1,5 @@
 import { token } from './db.js';
+import { sha } from './lib.js';
 import { reference, showIban } from './giving.js';
 import { dayNumber, fromLocal, localMs } from './lib.js';
 
@@ -20,10 +21,13 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
   /** Queue one message per person, skipping anyone who has not agreed or has no address. */
   async function queue(people, { kind, channel, body, subject = '', sendAt = now(), campaignId = null }) {
     const s = await db.settings();
+    // Each person gets their own sign-in link, usable once.
+    const links = new Map(), link = (p) => { const t = token(); links.set(sha(t), p.id); return `${baseUrl}/join/${t}`; };
     const rows = people.filter((p) => p.consent && (channel === 'email' ? p.email : p.phone)).map((p) => ({
-      id: p.id, body: fillText(body, p, s) + (channel === 'email' ? `\n\nStop these emails: ${baseUrl}/u/${p.token}` : ''),
+      id: p.id, body: fillText(body, p, s).replaceAll(/(?:\{community_link\})/g, () => link(p)) + (channel === 'email' ? `\n\nStop these emails: ${baseUrl}/u/${p.token}` : ''),
     }));
     if (!rows.length) return 0;
+    if (links.size) await db.run('INSERT INTO member_links SELECT x.hash, x.id, ?::bigint FROM json_to_recordset(?::json) AS x(hash text, id int)', sendAt + 14 * DAY, JSON.stringify([...links].map(([hash, id]) => ({ hash, id }))));
     return db.run(`INSERT INTO messages(campaign_id,person_id,kind,channel,subject,body,send_at)
       SELECT ?::int, x.id, ?::text, ?::text, ?::text, x.body, ?::bigint FROM json_to_recordset(?::json) AS x(id int, body text)`,
       campaignId, kind, channel, subject, sendAt, JSON.stringify(rows));
@@ -31,25 +35,33 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
 
   async function addFollowup(person, kind, reason) {
     await db.run(`INSERT INTO followups(person_id,kind,reason,assignee_id,created_at)
-      VALUES(?,?,?,(SELECT leader_id FROM groups WHERE id=?),?)`, person.id, kind, reason, person.group_id ?? null, now());
+      VALUES(?,?,?,(SELECT g.leader_id FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.person_id=? AND g.leader_id IS NOT NULL ORDER BY g.kind='cell' DESC, g.id LIMIT 1),?)`, person.id, kind, reason, person.id, now());
   }
 
-  const addPerson = (p) => db.get('INSERT INTO people(name,phone,email,status,group_id,consent,notes,token,created_at) VALUES(?,?,?,?,?,?,?,?,?) RETURNING *',
-    p.name, p.phone || null, p.email || null, p.status || 'visitor', p.group_id || null, p.consent ? 1 : 0, p.notes || '', token(), now());
+  const addPerson = (p) => db.get('INSERT INTO people(name,phone,email,status,consent,notes,token,created_at) VALUES(?,?,?,?,?,?,?,?) RETURNING *',
+    p.name, p.phone || null, p.email || null, p.status || 'visitor', p.consent ? 1 : 0, p.notes || '', token(), now());
 
-  /** Adds many people at once. Returns the rows left out because their phone is already saved. */
+  /** Adds many people at once. Returns the rows left out because that person is already saved. */
   async function importPeople(rows, consent) {
-    const list = rows.map((r) => ({ ...r, token: token() }));
-    const json = JSON.stringify(list);
-    const added = await db.tx(async () => {
-      await db.run(`INSERT INTO groups(name) SELECT DISTINCT ON (lower(x.grp)) x.grp FROM json_to_recordset(?::json) AS x(grp text)
-        WHERE x.grp<>'' ON CONFLICT DO NOTHING`, json);
-      return db.all(`INSERT INTO people(name,phone,email,status,group_id,consent,token,created_at)
-        SELECT x.name, x.phone, x.email, x.status, g.id, ?::int, x.token, ?::bigint
-        FROM json_to_recordset(?::json) AS x(name text, phone text, email text, status text, grp text, token text)
-        LEFT JOIN groups g ON lower(g.name)=lower(x.grp) ON CONFLICT DO NOTHING RETURNING token`, consent ? 1 : 0, now(), json);
+    const seen = new Set(), list = rows.map((r) => ({ ...r, token: token() }));
+    const saved = await db.tx(async () => {
+      // Without a phone number, the same name and email means the same person.
+      const same = (p) => `${p.name}|${p.email}`.toLowerCase();
+      for (const p of await db.all('SELECT name,email FROM people WHERE phone IS NULL')) seen.add(same(p));
+      const fresh = list.filter((p) => p.phone || (!seen.has(same(p)) && seen.add(same(p)))), json = JSON.stringify(fresh);
+      const added = await db.all(`INSERT INTO people(name,phone,email,status,notes,consent,token,created_at)
+        SELECT x.name, x.phone, x.email, x.status, x.notes, ?::int, x.token, ?::bigint
+        FROM json_to_recordset(?::json) AS x(name text, phone text, email text, status text, notes text, token text)
+        ON CONFLICT DO NOTHING RETURNING token`, consent ? 1 : 0, now(), json);
+      for (const [key, table, link] of [['groups', 'groups', 'group_members(group_id,person_id)'], ['roles', 'church_roles', 'person_roles(role_id,person_id)']]) {
+        const pairs = JSON.stringify(fresh.flatMap((p) => p[key].map((name) => ({ name, token: p.token }))));
+        await db.run(`INSERT INTO ${table}(name) SELECT DISTINCT ON (lower(name)) name FROM json_to_recordset(?::json) AS x(name text) ON CONFLICT DO NOTHING`, pairs);
+        await db.run(`INSERT INTO ${link} SELECT t.id, p.id FROM json_to_recordset(?::json) AS x(name text, token text)
+          JOIN people p ON p.token=x.token JOIN ${table} t ON lower(t.name)=lower(x.name) ON CONFLICT DO NOTHING`, pairs);
+      }
+      return added;
     });
-    const ok = new Set(added.map((r) => r.token));
+    const ok = new Set(saved.map((r) => r.token));
     return list.filter((r) => !ok.has(r.token));
   }
 
@@ -79,6 +91,25 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
       await db.run(`UPDATE followups SET status='done', closed_at=?, note=trim(note||' Came back.') WHERE person_id=? AND kind='absent' AND status='open'`, now(), person.id);
       await db.run(`UPDATE messages SET status='cancelled' WHERE person_id=? AND kind='absent' AND status='queued'`, person.id);
       return { result: 'ok', person, service, first };
+    });
+  }
+
+  /** Checks someone in to a group meeting. Returns the same shape as checkIn. */
+  function joinMeeting(meeting, { person, phone, name, consent }) {
+    return db.tx(async () => {
+      if (!person) {
+        await db.run('SELECT pg_advisory_xact_lock(hashtext(?))', phone);
+        person = await db.get('SELECT * FROM people WHERE phone=?', phone);
+      }
+      if (!person) {
+        if (!name) return { result: 'unknown' };
+        person = await addPerson({ name, phone, consent });
+        // New to the church: they join this group, so its head follows them up.
+        await db.run('INSERT INTO group_members VALUES(?,?)', meeting.group_id, person.id);
+        await addFollowup(person, 'first_time', `First visit: ${meeting.name}`);
+      }
+      const added = await db.run('INSERT INTO meeting_people VALUES(?,?) ON CONFLICT DO NOTHING', meeting.id, person.id);
+      return { result: added ? 'ok' : 'again', person, service: meeting };
     });
   }
 
@@ -170,5 +201,5 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
     return running;
   }
 
-  return { db, currentService, checkIn, queue, addPerson, importPeople, optOut, planServices, tick, now, baseUrl, senders };
+  return { db, currentService, checkIn, joinMeeting, queue, addPerson, importPeople, optOut, planServices, tick, now, baseUrl, senders };
 }
