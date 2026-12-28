@@ -28,8 +28,9 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const csv0 = 'name,phone,group\nAma <b>,0244000001,Youth\nKofi,0244000002,Choir\nDup,0244000001,\n,,\nNo phone,,\n';
   assert.match((await admin('/people/import', { csv: csv0 })).body, /Import 4 people/);
   await admin('/people/import/save', { csv: csv0, name: '0', phone: '1', groups: '2', consent: '1' });
-  assert.equal((await db.get('SELECT count(*) n FROM people')).n, 2);
-  assert.match((await admin('/people')).body, /role="status">2 added\. 1 already saved\. 1 skipped/);
+  assert.equal((await db.get('SELECT count(*) n FROM people')).n, 3);
+  assert.match((await admin('/people')).body, /role="status">3 added\. 1 already saved\. 1 in this file has no valid phone or email/);
+  await db.run(`DELETE FROM people WHERE name='No phone'`);
   const youth = (await db.get(`SELECT id FROM groups WHERE name='Youth'`)).id;
   const msg = { channel: 'sms', audience: `group:${youth}`, body: 'Hello {first_name}', send_at: '' };
   const pre = await admin('/messages/preview', msg);

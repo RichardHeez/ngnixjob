@@ -322,15 +322,15 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
       <section>${table(['Name', 'Phone', 'Email', 'Address', 'Status', 'Groups', 'Roles'], sample.map((p) => [p.name || 'Missing', p.phone ?? '–', p.email ?? '–', p.address || '–', Object.fromEntries(STATUSES)[p.status], p.groups.join(', ') || '–', p.roles.join(', ') || '–']))}</section>
       <form method="post" action="/people/import/save" class="narrow"><textarea name="csv" hidden>${raw('\n')}${csv}</textarea>${Object.entries(PEOPLE_COLUMNS).map(([k, [label]]) => field(label, select(k, options, cols[k])))}
       ${countryField('Country of the phone numbers', req.s.country, 'Numbers that start with + or 00 keep their own country.')}${check('consent', false, 'Everyone on this list has agreed to receive messages from the church')}
-      <p class="muted">People already saved are skipped, so importing twice is safe. New groups and roles are created for you.</p><button>Import ${rows.length} ${rows.length === 1 ? 'person' : 'people'}</button></form>`);
+      <p class="muted">People already saved are skipped, so importing twice is safe. Someone saved with only a name gets their phone and email when a later file has them. New groups and roles are created for you.</p><button>Import ${rows.length} ${rows.length === 1 ? 'person' : 'people'}</button></form>`);
   });
   app.post('/people/import/save', admin, async (req, res) => {
     const { head, rows } = readList(req), cols = Object.fromEntries(Object.keys(PEOPLE_COLUMNS).map((k) => [k, int(req.body[k], -1, head.length - 1)]));
     need(cols.name >= 0 || cols.first >= 0 || cols.last >= 0, 'Choose the column with the names.');
-    const all = rows.map(readRow(req, cols, head)), good = all.filter((p) => p.name && (p.phone || p.email)), bad = all.filter((p) => !p.name || !(p.phone || p.email));
-    const there = await core.importPeople(good, req.body.consent === '1');
+    const all = rows.map(readRow(req, cols, head)), good = all.filter((p) => p.name), bad = all.filter((p) => !p.name), bare = good.filter((p) => !p.phone && !p.email).length;
+    const { left, filled } = await core.importPeople(good, req.body.consent === '1');
     const list = (x) => `${x.slice(0, 15).map((p) => p.row).join(', ')}${x.length > 15 ? '…' : ''}`;
-    go(res, '/people', `${good.length - there.length} added.${there.length ? ` ${there.length} already saved.` : ''}${bad.length ? ` ${bad.length} skipped, with no name or no valid phone or email: rows ${list(bad)}.` : ''}`);
+    go(res, '/people', `${good.length - left.length - filled} added.${filled ? ` ${filled} completed with new details.` : ''}${left.length ? ` ${left.length} already saved.` : ''}${bare ? ` ${bare} in this file ${bare === 1 ? 'has' : 'have'} no valid phone or email. Add one so they can check in and get messages.` : ''}${bad.length ? ` ${bad.length} skipped, with no name: rows ${list(bad)}.` : ''}`);
   });
   const personForm = async (p, country) => { const groups = await groupOpts(), member = new Set((await db.all('SELECT group_id FROM group_members WHERE person_id=?', p.id ?? 0)).map((x) => x.group_id)); return h`<form method="post" class="narrow">${field('Full name', input('name', p.name, 'required maxlength="80"'))}${phoneFields(phoneCountry(p.phone) ?? country, 'Phone', p.phone ?? '', '')}
     ${field('Email', input('email', p.email ?? '', 'type="email"'))}${field('Address', input('address', p.address ?? '', 'maxlength="200"'))}${field('Status', select('status', STATUSES, p.status))}${groups.length > 0 && h`<fieldset><legend>Groups</legend>${groups.map(([id, name]) => h`<label class="check"><input type="checkbox" name="groups" value="${id}"${member.has(id) && raw(' checked')}><span>${name}</span></label>`)}</fieldset>`}

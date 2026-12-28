@@ -41,28 +41,45 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
   const addPerson = (p) => db.get('INSERT INTO people(name,phone,email,address,status,consent,notes,token,created_at) VALUES(?,?,?,?,?,?,?,?,?) RETURNING *',
     p.name, p.phone || null, p.email || null, p.address || '', p.status || 'visitor', p.consent ? 1 : 0, p.notes || '', token(), now());
 
-  /** Adds many people at once. Returns the rows left out because that person is already saved. */
+  /**
+   * Adds many people at once. Someone saved earlier with only a name gets their phone and email from the new file.
+   * Returns {left, filled}: the rows left out because that person is already saved, and how many were completed.
+   */
   async function importPeople(rows, consent) {
     const seen = new Set(), list = rows.map((r) => ({ ...r, token: token() }));
+    const filled = [];
     const saved = await db.tx(async () => {
       // Without a phone number, the same name and email means the same person.
       const same = (p) => `${p.name}|${p.email}`.toLowerCase();
-      for (const p of await db.all('SELECT name,email FROM people WHERE phone IS NULL')) seen.add(same(p));
-      const fresh = list.filter((p) => p.phone || (!seen.has(same(p)) && seen.add(same(p)))), json = JSON.stringify(fresh);
+      const nameOf = (p) => p.name.toLowerCase().replace(/\s+/g, ' '), before = await db.all('SELECT id,name,phone,email,token FROM people');
+      const by = (rows) => rows.reduce((m, p) => m.set(nameOf(p), [...(m.get(nameOf(p)) ?? []), p]), new Map());
+      const phones = new Set(before.map((p) => p.phone)), names = by(before), incoming = by(list);
+      for (const p of before) if (!p.phone) seen.add(same(p));
+      for (const p of list) {
+        // Only when the name is clear on both sides: one such person saved, and one in the file.
+        const [old, ...others] = names.get(nameOf(p)) ?? [];
+        if (!old || others.length || incoming.get(nameOf(p)).length > 1 || old.phone || (p.phone && phones.has(p.phone))) continue;
+        if (!(p.phone || p.email) || (old.email && (!p.phone || (p.email && p.email !== old.email)))) continue;
+        await db.run(`UPDATE people SET phone=?, email=coalesce(email,?), address=CASE WHEN address='' THEN ? ELSE address END, notes=CASE WHEN notes='' THEN ? ELSE notes END, consent=CASE WHEN email IS NULL AND ?::int=1 THEN 1 ELSE consent END WHERE id=?`,
+          p.phone, p.email, p.address ?? '', p.notes ?? '', consent ? 1 : 0, old.id);
+        p.token = old.token; filled.push(p);
+      }
+      const known = (p) => !p.phone && !p.email && names.has(nameOf(p));
+      const fresh = list.filter((p) => !filled.includes(p) && !known(p)).filter((p) => p.phone || (!seen.has(same(p)) && seen.add(same(p)))), json = JSON.stringify(fresh);
       const added = await db.all(`INSERT INTO people(name,phone,email,address,status,notes,consent,token,created_at)
         SELECT x.name, x.phone, x.email, x.address, x.status, x.notes, ?::int, x.token, ?::bigint
         FROM json_to_recordset(?::json) AS x(name text, phone text, email text, address text, status text, notes text, token text)
         ON CONFLICT DO NOTHING RETURNING token`, consent ? 1 : 0, now(), json);
       for (const [key, table, link] of [['groups', 'groups', 'group_members(group_id,person_id)'], ['roles', 'church_roles', 'person_roles(role_id,person_id)']]) {
-        const pairs = JSON.stringify(fresh.flatMap((p) => p[key].map((name) => ({ name, token: p.token }))));
+        const pairs = JSON.stringify([...fresh, ...filled].flatMap((p) => p[key].map((name) => ({ name, token: p.token }))));
         await db.run(`INSERT INTO ${table}(name) SELECT DISTINCT ON (lower(name)) name FROM json_to_recordset(?::json) AS x(name text) ON CONFLICT DO NOTHING`, pairs);
         await db.run(`INSERT INTO ${link} SELECT t.id, p.id FROM json_to_recordset(?::json) AS x(name text, token text)
           JOIN people p ON p.token=x.token JOIN ${table} t ON lower(t.name)=lower(x.name) ON CONFLICT DO NOTHING`, pairs);
       }
       return added;
     });
-    const ok = new Set(saved.map((r) => r.token));
-    return list.filter((r) => !ok.has(r.token));
+    const ok = new Set([...saved, ...filled].map((r) => r.token));
+    return { left: list.filter((r) => !ok.has(r.token)), filled: filled.length };
   }
 
   /** Records attendance. Returns {result: 'ok'|'again'|'unknown'|'closed', person, service}. */

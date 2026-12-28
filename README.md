@@ -52,7 +52,7 @@ Someone is flagged after missing the chosen number of weeks in a row. Services w
 
 ## Importing people
 
-**People > Import** reads Excel (all versions from 95 on), OpenDocument, CSV and phone contacts (vCard). Dutch, French and English headings are recognised, and you check the columns before saving. Importing twice is safe: people already saved are skipped, not changed.
+**People > Import** reads Excel (all versions from 95 on), OpenDocument, CSV and phone contacts (vCard). Dutch, French and English headings are recognised, and you check the columns before saving. A name alone is enough: a later file with the same name fills in the phone number and email. Importing twice is safe: people already saved are skipped, not changed.
 
 ## Groups, roles and teachings
 

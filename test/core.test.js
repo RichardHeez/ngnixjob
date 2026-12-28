@@ -68,3 +68,16 @@ test('check-in opens every Sunday without any setup, and is added only once', as
   await db.run('DELETE FROM schedules'); await core.startSundays();
   assert.equal((await db.get('SELECT count(*) AS n FROM schedules')).n, 0);
 });
+test('a list of names can be imported first and completed by a later file', async (t) => {
+  const { db, core } = await setup(t);
+  const row = (name, phone = null, email = null, groups = []) => ({ name, phone, email, address: '', status: 'member', notes: '', groups, roles: [] });
+  const counts = async (rows) => { const r = await core.importPeople(rows, false); return [rows.length - r.left.length - r.filled, r.filled, r.left.length]; };
+  const names = [row('Ama Addo'), row('Kofi Osei'), row('Jo Doe')];
+  assert.deepEqual(await counts(names), [3, 0, 0]); assert.deepEqual(await counts(names), [0, 0, 3]);
+  // Two different people called Jo Doe in the file: we can't tell which one was meant, so nobody is changed.
+  assert.deepEqual(await counts([row('ama  addo', '+32470000001', 'a@x.be', ['Choir']), row('Jo Doe', '+32470000002'), row('Jo Doe', '+32470000003')]), [2, 1, 0]);
+  assert.deepEqual(await db.get(`SELECT p.name, phone, email, g.name AS grp FROM people p JOIN group_members m ON m.person_id=p.id JOIN groups g ON g.id=m.group_id`), { name: 'Ama Addo', phone: '+32470000001', email: 'a@x.be', grp: 'Choir' });
+  assert.deepEqual(await counts([row('Kofi Osei', null, 'k@x.be')]), [0, 1, 0]);
+  assert.deepEqual(await counts([row('Kofi Osei', '+32470000004', 'other@x.be')]), [1, 0, 0]); // another email, so another person
+  assert.deepEqual(await counts([row('Ama Addo', '+32470000001')]), [0, 0, 1]);
+});
