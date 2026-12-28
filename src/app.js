@@ -9,6 +9,7 @@ import { asCsv, readTable, guessPeople, phoneColumns, statusOf, PEOPLE_COLUMNS }
 import { fillText } from './core.js';
 import { normalIban, showIban } from './giving.js';
 import { givingPages } from './giving-pages.js';
+import { reportPages } from './report-pages.js';
 import { communityPages } from './community-pages.js';
 import { groupPages, ids } from './group-pages.js';
 import { APP, adminPage, publicPage, field, input, select, check, table, filePicker, attendanceChart } from './views.js';
@@ -251,6 +252,8 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   const { rolesOf, meetingsOf } = groupPages(app, { db, core, only, page, go, need, text, int });
 
   const { accessOf } = communityPages(app, { db, core, page, pub, go, need, text, int, limit, cookie, phoneOf, phoneFields, only, when, background });
+
+  reportPages(app, { db, only, page, text, int, now });
 
   // ---------- Dashboard ----------
   const TOTAL = '(SELECT coalesce(sum(1+guests),0) FROM attendance WHERE service_id=s.id)';

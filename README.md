@@ -40,6 +40,7 @@ Deploy previews can contain a copy of the real data. Keep them private.
 
 - Check-in opens an hour before each service and closes when it ends. For a group meeting it is open on the day, once the meeting has been opened under **Groups**.
 - Every Sunday is open from 7:00 to 22:00 from the start. Change this under **Settings > Weekly services**. For an event, tick **Open check-in at this event**. For anything else, use **Services**.
+- **Reports:** attendance, absentees, first-time visitors, people, groups, follow-up, events, messages and giving. Choose dates, a group or a status, then download Excel or CSV, or print to PDF. **Download everything** puts them all in one Excel file. Treasurers see only the giving reports.
 - **One QR code for everything:** people scan it and enter their phone number. Next time they only confirm it. The number finds their record, and attendance goes to the service or group meeting that is on. If both are on, they choose.
 - **Tablet:** open `/checkin?kiosk=1` at the door.
 - **Text or WhatsApp:** people send `HERE` (or `HERE Ama Mensah` the first time). Point your provider's incoming-message webhook at the address in Settings.

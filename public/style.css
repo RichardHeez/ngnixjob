@@ -43,3 +43,7 @@ summary{cursor:pointer;padding:.5rem 0;color:var(--main)}
 .stack{display:grid;gap:.75rem}
 .feed{max-width:42rem;margin:0 auto}.feed .tabs{overflow-x:auto;white-space:nowrap;margin-bottom:1rem;padding-bottom:.25rem}.post{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.25rem;margin-bottom:1.25rem}.post img{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:.75rem}.post .actions,.comment .actions{gap:1.25rem}.by{margin-bottom:.5rem}.by .muted{display:block;font-size:.875rem}.on{font-weight:700}.comment{border-bottom:1px solid var(--line);margin-bottom:1rem;padding-bottom:.5rem}.comment p{margin-bottom:.4rem}
 @media(min-width:761px) and (max-width:1240px){.top{gap:1rem;padding:0 1rem}.top nav a{padding:1rem .55rem;font-size:.95rem}}
+.dates{align-items:flex-end}.dates .field{margin:0;flex:1 1 150px}.dates .field input,.dates .field select{width:100%}
+.reports{list-style:none;margin:0;padding:0}.reports li{padding:.65rem 0;border-top:1px solid var(--line)}.reports li:first-child{border-top:0}.reports a{display:block;font-weight:600}.reports span{color:var(--soft)}
+.presets a{margin-right:1rem}.presets a[aria-current]{font-weight:700;text-decoration:none;color:inherit}
+@media print{.sheet{font-size:.75rem}.sheet .scroll{overflow:visible}.sheet thead{display:table-header-group}.sheet tr{break-inside:avoid}}

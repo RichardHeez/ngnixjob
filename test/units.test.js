@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalPhone } from '../src/countries.js';
 import { reference, personFromReference, normalIban, parseCents, parseDay, readBankFile } from '../src/giving.js';
-import { asCsv, readTable, guessPeople } from '../src/files.js';
+import { toXlsx, asCsv, readTable, guessPeople } from '../src/files.js';
 import { createRequire } from 'node:module';
 import { parseCsv, csvCell, parseLocal, h } from '../src/lib.js';
 
@@ -69,4 +69,8 @@ test('Google and Outlook contact exports find the right columns', () => {
     ['First Name', 'Last Name', 'E-mail 1 - Value', 'Phone 1 - Value', 'Address 1 - Formatted', null, null]);
   assert.deepEqual(pick(['First Name', 'Last Name', 'E-mail Address', 'E-mail Type', "Assistant's Phone", 'Home Phone', 'Business Phone', 'Mobile Phone', 'Home Street', 'Home City', 'Home Postal Code', 'Business Street']),
     ['First Name', 'Last Name', 'E-mail Address', 'Mobile Phone', 'Home Street', 'Home Postal Code', 'Home City']);
+});
+test('reports written to Excel keep dates, amounts and phone numbers, and never hold formulas', () => {
+  const file = toXlsx([{ name: 'Giving', rows: [['Date', 'Name', 'Phone', 'Amount'], [{ day: '2026-11-01' }, '=1+1', '+32470123456', { cents: 1250 }]] }]);
+  assert.deepEqual(readTable(asCsv(`base64:${file.toString('base64')}`)), [['Date', 'Name', 'Phone', 'Amount'], ['2026-11-01', '=1+1', '+32470123456', '12.5']]);
 });

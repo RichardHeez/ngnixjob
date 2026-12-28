@@ -160,6 +160,19 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   // An Outlook export: no mobile number, so the home number is used.
   const out = 'First Name,Last Name,Mobile Phone,Home Phone,Home Street,Home City,Home Postal Code\nYaa,Boateng,,0302 123 456,"Main St 1\nFlat 2",Accra,GA1\n';
   assert.match((await admin('/people/import', { csv: out })).body, /Yaa Boateng<\/td><td>\+233302123456<\/td><td>–<\/td><td>Main St 1, Flat 2, GA1 Accra/);
+  // Reports: every one opens, prints and downloads, and people without the right account can't see them.
+  const keys = [...(await admin('/reports')).body.matchAll(/href="\/reports\/(\w+)"/g)].map((m) => m[1]), dates = 'from=2026-10-01&to=2026-12-01';
+  assert.equal(keys.length, 14);
+  for (const k of keys) for (const p of ['', '/print', '/csv', '/xlsx']) assert.equal((await admin(`/reports/${k}${p}?${dates}&group=${cellId}&status=member`)).status, 200, k + p);
+  c.t = SUN + 5 * 864e5;
+  assert.match((await admin(`/reports/attendees/csv?${dates}`)).body, /"2026-11-01","S","Jan","\+31612345678"/);
+  assert.match((await admin(`/reports/givers/csv?${dates}`)).body, /"Kofi"[^\n]*"1030\.50"/);
+  assert.doesNotMatch((await admin('/reports/attendees/csv?from=2026-11-02&to=2026-11-06')).body, /Jan|Concert/);
+  assert.equal((await admin(`/reports/all/xlsx?${dates}`)).status, 200);
+  assert.equal((await admin('/reports/attendance?from=2026-02-31&to=x')).status, 200); assert.equal((await admin('/reports/nope')).status, 404);
+  assert.equal((await treasurer(`/reports/gifts/xlsx?${dates}`)).status, 200); assert.equal((await treasurer('/reports/attendees/csv')).status, 404);
+  assert.equal((await leader('/reports')).status, 403); assert.equal((await guest('/reports/members/csv')).to, '/login');
+  c.t = SUN;
   await admin(`/people/${kofi}/delete`, {});
   assert.deepEqual(await db.get('SELECT count(*) AS n, max(payer) AS payer, max(iban) AS iban FROM gifts WHERE cents IN (102050,1000)'), { n: 2, payer: '', iban: '' });
   assert.equal((await guest(`/webhooks/tick/${secret}`, {})).status, 202);

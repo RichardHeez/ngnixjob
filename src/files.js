@@ -27,6 +27,26 @@ function sheetRows(data, type = 'buffer') {
   return [];
 }
 
+/** Writes an Excel file. Text stays text, so a name can never run as a formula and phone numbers keep their +. */
+export function toXlsx(sheets) {
+  XLSX ??= createRequire(import.meta.url)('@e965/xlsx');
+  const book = XLSX.utils.book_new();
+  const put = (c) => {
+    if (c == null || c === '') return null;
+    if (c.day) return { t: 'n', v: Date.parse(c.day) / 864e5 + 25569, z: 'dd/mm/yyyy' };
+    if (c.cents != null) return { t: 'n', v: c.cents / 100, z: '#,##0.00' };
+    if (c.percent != null) return { t: 'n', v: c.percent, z: '0%' };
+    return typeof c === 'number' ? { t: 'n', v: c } : { t: 's', v: String(c).slice(0, 32000) };
+  };
+  for (const { name, rows } of sheets) {
+    const sheet = XLSX.utils.aoa_to_sheet(rows.map((r) => r.map(put)));
+    sheet['!cols'] = rows[0].map((_, i) => ({ wch: Math.min(45, 2 + rows.reduce((n, r) => Math.max(n, typeof r[i] === 'object' ? 11 : String(r[i] ?? '').length), 8)) }));
+    if (rows.length > 1) sheet['!autofilter'] = { ref: sheet['!ref'] };
+    XLSX.utils.book_append_sheet(book, sheet, name.slice(0, 31));
+  }
+  return XLSX.write(book, { type: 'buffer', bookType: 'xlsx', compression: true });
+}
+
 /** Phone contacts, vCard 2.1, 3.0 and 4.0. */
 function contactRows(text) {
   const lines = text.replace(/=\r?\n(?=[^\r\n]*)/g, '').replace(/\r?\n[ \t]/g, '').split(/\r?\n/), rows = [];

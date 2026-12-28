@@ -1,14 +1,14 @@
 import { h, raw } from './lib.js';
 
 export const APP = 'F8Manage';
-const NAV = [['/', 'Home'], ['/people', 'People'], ['/services', 'Services'], ['/groups', 'Groups'], ['/community', 'Community'], ['/followups', 'Follow-up'], ['/messages', 'Messages'], ['/events', 'Events'], ['/giving', 'Giving'], ['/settings', 'Settings']];
+const NAV = [['/', 'Home'], ['/people', 'People'], ['/services', 'Services'], ['/groups', 'Groups'], ['/community', 'Community'], ['/followups', 'Follow-up'], ['/messages', 'Messages'], ['/events', 'Events'], ['/giving', 'Giving'], ['/reports', 'Reports'], ['/settings', 'Settings']];
 
 const doc = (title, church, body, head = '') => h`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${church === APP ? APP : `${church} · ${APP}`}</title><meta name="application-name" content="${APP}">
 <link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>${head}</head>${body}</html>`;
 
 export function adminPage({ title, church, user, path, flash, testMode }, body) {
-  const nav = NAV.filter(([p]) => user.role === 'admin' || { leader: ['/followups', '/groups', '/community'], treasurer: ['/giving', '/community'], member: ['/community'] }[user.role].includes(p));
+  const nav = NAV.filter(([p]) => user.role === 'admin' || { leader: ['/followups', '/groups', '/community'], treasurer: ['/giving', '/reports', '/community'], member: ['/community'] }[user.role].includes(p));
   return doc(title, church, h`<body class="admin"><header class="top"><a class="brand" href="${user.role === 'member' ? '/community' : '/'}">${APP}<small>${church}</small></a>
     <nav aria-label="Main">${nav.map(([p, t]) => h`<a href="${p}"${(p === '/' ? path === '/' : path.startsWith(p)) && raw(' aria-current="page"')}>${t}</a>`)}</nav>
     <form method="post" action="${user.role === 'member' ? '/community/logout' : '/logout'}"><button class="link">Sign out</button></form></header>
