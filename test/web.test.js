@@ -279,7 +279,9 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   for (const u of open) assert.equal((await guest(u)).status, 200, u);
   for (const u of ['/site', '/events', '/people', '/reports']) assert.equal((await guest(u)).to, '/login', u); assert.equal((await leader('/site')).status, 403); assert.equal((await guest('/site', { site_address: 'x' })).to, '/login');
   await db.set('iban', 'BE68539007547034'); await db.set('iban_name', 'F8 Church');
-  for (const u of ['/home', '/watch']) assert.match((await guest(u)).body, /href="\/login">F8Manage[^]*href="\/community\/devotionals"/);
+  for (const u of ['/home', '/watch']) { const seen = (await guest(u)).body; assert.match(seen, /href="\/community\/devotionals"/); assert.doesNotMatch(seen, /F8Manage|href="\/login"/); assert.match((await admin(u)).body, /href="\/">F8Manage/); }
+  for (const u of open) assert.doesNotMatch((await asAma(u)).body, /F8Manage/, u); // nor to members
+  assert.match((await guest('/community/login')).body, /href="\/login">Church team sign-in/);
   assert.match((await guest('/give')).body, /BE\d\d [^]*F8 Church/); const qr1 = (await guest('/give/qr?type=Tithe&amount=25')).bytes, qr2 = (await guest('/give/qr?type=Tithe&amount=26')).bytes; assert.ok(!qr1.equals(qr2)); assert.ok(qr1.includes('<svg'));
   await admin('/events/new', { title: 'Open night', starts: '2027-02-01T19:00', place: 'Hall', details: '', listed: '1' }); await admin('/events/new', { title: 'Team only', starts: '2027-02-01T19:00', place: 'Hall', details: '' });
   const feed = JSON.parse((await guest('/site.json')).body); assert.deepEqual(feed.events.map((e) => e.title), ['Open night']); assert.deepEqual(Object.keys(feed.events[0]), ['title', 'place', 'details', 'at', 'url']); assert.equal(feed.weekly[0].name, 'Bible Study');

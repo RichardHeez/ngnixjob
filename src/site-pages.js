@@ -40,7 +40,7 @@ export function sitePages(app, { db, page, go, need, text, when, now, admin, any
       <a class="strip" href="/community/devotionals"><span><small>Every day</small><b>Devotional</b><small class="plain">Read together, keep your journal, and join the community, groups and prayer.</small></span></a>
       <section>${info([['Sundays', await sunday()], ['Location', s.site_area], ...meets(s)])}</section>
       <h2 class="eyebrow">Flyer of the month</h2><a href="/flyer?v=${s.flyer_at}" target="_blank"><img class="flyer" src="/flyer?v=${s.flyer_at}" alt="F8 Nation flyer of the month"></a>
-      <a class="strip" href="${req.user ? '/' : '/login'}"><span><small>For the church team</small><b>F8Manage</b><small class="plain">People, check-in, messages, giving and reports.</small></span></a>`);
+      ${req.user && h`<a class="strip" href="/"><span><small>For the church team</small><b>F8Manage</b><small class="plain">People, check-in, messages, giving and reports.</small></span></a>`}`);
   };
   app.get('/home', home);
   app.get('/', async (req, res, next) => (req.user ? next() : await anyUser() ? home(req, res) : res.redirect(303, '/setup')));

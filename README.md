@@ -1,6 +1,6 @@
 # F8Manage
 
-This is the **F8 Church app**. Everyone sees Home, Mission, Watch, Visit, Give and Events without signing in. The **Devotional** button opens the daily devotional with its community, groups, journal and prayer; members sign in there with a personal link. The **F8Manage** button is for the church team, and is described below.
+This is the **F8 Church app**. Everyone sees Home, Mission, Watch, Visit, Give and Events without signing in. The **Devotional** button opens the daily devotional with its community, groups, journal and prayer; members sign in there with a personal link. The **F8Manage** button is for the church team, described below, and only shows once they are signed in. They sign in at `/login`, or through **Church team sign-in** under Devotional.
 
 Admins change the public pages under **Church app**: flyer, colour, sermons, address, weekly meetings and YouTube. Events show there when "Show in the church app" is ticked. Service times and the bank account come from **Settings**. The pages are in `src/site-pages.js`.
 

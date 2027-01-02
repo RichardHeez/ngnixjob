@@ -9,7 +9,8 @@ const TABS = [['/home', 'Home'], ['/mission', 'Mission'], ['/watch', 'Watch'], [
 /** The bar at the bottom of the church app, for visitors and members. */
 const bar = (path) => h`<nav class="dock" aria-label="Main">${TABS.map(([p, t]) => h`<a href="${p}"${(p === '/home' && path === '/' || path.startsWith(p.replace('/devotionals', ''))) && raw(' aria-current="page"')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[p]}"/></svg>${t}</a>`)}</nav>`;
 /** The team's own way in, on every page of the church app. */
-const teamButton = (team) => h`<a class="btn quiet team" href="${team ? '/' : '/login'}">${APP}</a>`;
+/** Shown only to people signed in with a team account. */
+const teamButton = (team) => team && h`<a class="btn quiet team" href="/">${APP}</a>`;
 const LOGO = h`<img src="/f8/logo.png" alt="F8 Church" width="92" height="36">`;
 
 const doc = (title, accent, body, head = '') => h`<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -21,7 +22,7 @@ export function adminPage({ title, church, accent, user, path, flash, testMode }
   const member = user.role === 'member';
   const nav = NAV.filter(([p]) => user.role === 'admin' || { leader: ['/followups', '/groups', '/community'], treasurer: ['/giving', '/reports', '/community'], member: [] }[user.role].includes(p));
   return doc(`${title} · ${member ? church : APP}`, accent, h`<body class="${member ? 'admin member' : 'admin'}"><header class="top"><a class="brand" href="${member ? '/home' : '/'}">${LOGO}${!member && h`<small>${APP}</small>`}</a>
-    ${member ? h`<b class="screen"></b>${teamButton(false)}` : h`<nav aria-label="Main">${nav.map(([p, t]) => h`<a href="${p}"${(p === '/' ? path === '/' : path.startsWith(p)) && raw(' aria-current="page"')}>${t}</a>`)}</nav>`}
+    ${member ? h`<b class="screen"></b>` : h`<nav aria-label="Main">${nav.map(([p, t]) => h`<a href="${p}"${(p === '/' ? path === '/' : path.startsWith(p)) && raw(' aria-current="page"')}>${t}</a>`)}</nav>`}
     <form method="post" action="${member ? '/community/logout' : '/logout'}"><button class="link">Sign out</button></form></header>
     <main>${testMode && user.role === 'admin' && h`<p class="banner">Test mode for ${testMode}: these messages are recorded but not sent until a provider is connected.</p>`}
     ${flash && h`<p class="flash" role="status">${flash}</p>`}${body}</main>${member && bar(path)}</body>`);
