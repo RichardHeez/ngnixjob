@@ -7,6 +7,7 @@ import { dayNumber, fromLocal, localMs } from './lib.js';
 
 const DAY = 864e5;
 export const EARLY = 60 * 60e3; // check-in opens an hour before the start
+export const LATE = 135 * 60e3; // and stays open after the end, for people who scan later: until 17:00 for a service that ends at 14:45
 const STUCK = 10 * 60e3;
 
 export const fillText = (text, person, s) => text.replaceAll('{first_name}', person.name.split(/\s+/)[0])
@@ -14,11 +15,11 @@ export const fillText = (text, person, s) => text.replaceAll('{first_name}', per
   .replaceAll('{giving_reference}', reference(person.id)).replaceAll('{iban}', showIban(s.iban));
 
 export function makeCore(db, { senders = {}, files = memoryFiles(), baseUrl, now = Date.now, onNextDue = async () => {} }) {
-  /** Between back-to-back services, people count towards the one already running. */
+  /** The service people check in to: the one running, else the next one that is open, else the one that just ended. */
   const currentService = () => db.get(
-    `SELECT * FROM services WHERE cancelled=0 AND starts_at-?::bigint<=? AND ends_at>=?
-     ORDER BY starts_at<=? DESC, CASE WHEN starts_at<=? THEN -starts_at ELSE starts_at END LIMIT 1`,
-    EARLY, now(), now(), now(), now());
+    `SELECT * FROM services WHERE cancelled=0 AND starts_at-?::bigint<=? AND ends_at+?::bigint>=?
+     ORDER BY ends_at<?, starts_at<=? DESC, CASE WHEN starts_at<=? THEN -starts_at ELSE starts_at END LIMIT 1`,
+    EARLY, now(), LATE, now(), now(), now(), now());
 
   /** Queue one message per person, skipping anyone who has not agreed or has no address. */
   async function queue(people, { kind, channel, body, subject = '', sendAt = now(), campaignId = null }) {
@@ -84,10 +85,10 @@ export function makeCore(db, { senders = {}, files = memoryFiles(), baseUrl, now
     return { left: list.filter((r) => !ok.has(r.token)), filled: filled.length };
   }
 
-  /** Records attendance. Returns {result: 'ok'|'again'|'unknown'|'closed', person, service}. */
-  function checkIn({ person, phone, name, address, consent, guests = 0, method }) {
+  /** Records attendance, at the service open now or the one given in `at`. Returns {result: 'ok'|'again'|'unknown'|'closed', person, service}. */
+  function checkIn({ person, phone, name, address, consent, guests = 0, method, at }) {
     return db.tx(async () => {
-      const service = await currentService();
+      const service = at ?? await currentService();
       if (!service) return { result: 'closed' };
       let first = 0;
       if (!person) {
@@ -107,6 +108,8 @@ export function makeCore(db, { senders = {}, files = memoryFiles(), baseUrl, now
         const s = await db.settings();
         if (s.welcome_on === '1') await queue([person], { kind: 'welcome', channel: s.auto_channel, body: s.welcome_text });
       }
+      // Filling in an old record says nothing about whether someone is missing now.
+      if (service.starts_at < now() - 14 * DAY) return { result: 'ok', person, service, first };
       await db.run(`UPDATE followups SET status='done', closed_at=?, note=trim(note||' Came back.') WHERE person_id=? AND kind='absent' AND status='open'`, now(), person.id);
       await db.run(`UPDATE messages SET status='cancelled' WHERE person_id=? AND kind='absent' AND status='queued'`, person.id);
       return { result: 'ok', person, service, first };
@@ -161,11 +164,11 @@ export function makeCore(db, { senders = {}, files = memoryFiles(), baseUrl, now
   });
 
   /**
-   * After a service ends, flag anyone whose last attendance is N service-weeks back.
+   * Once check-in for a service has closed, flag anyone whose last attendance is N service-weeks back.
    * Services with no check-ins are ignored: an internet outage must not mark everyone absent.
    */
   async function processEnded() {
-    for (const svc of await db.all('SELECT * FROM services WHERE processed=0 AND cancelled=0 AND ends_at<? ORDER BY ends_at', now())) {
+    for (const svc of await db.all('SELECT * FROM services WHERE processed=0 AND cancelled=0 AND ends_at<? ORDER BY ends_at', now() - LATE)) {
       await db.tx(async () => {
         // The row lock lets only one server copy process each service.
         if (!await db.run('UPDATE services SET processed=1 WHERE id=? AND processed=0', svc.id)) return;
@@ -247,7 +250,7 @@ export function makeCore(db, { senders = {}, files = memoryFiles(), baseUrl, now
     await sweepMedia(db, files, now()).catch((e) => console.error('Could not remove old files:', e));
     const { due } = await db.get(`SELECT least((SELECT min(send_at) FROM messages WHERE status='queued'),
       (SELECT min(sent_at)+?::bigint FROM messages WHERE status='sending'),
-      (SELECT min(ends_at)+1000 FROM services WHERE processed=0 AND cancelled=0), ?::bigint) AS due`, STUCK + 1000, daily.length ? Math.min(...daily) : null);
+      (SELECT min(ends_at)+?::bigint FROM services WHERE processed=0 AND cancelled=0), ?::bigint) AS due`, STUCK + 1000, LATE + 1000, daily.length ? Math.min(...daily) : null);
     await onNextDue(due);
   }
   let running = null, again = false;

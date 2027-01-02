@@ -6,7 +6,7 @@ import { token } from './db.js';
 import { h, raw, sha, hashPassword, checkPassword, parseLocal, localMs, fmt, parseCsv, csvCell } from './lib.js';
 import { COUNTRIES, isCountry, countryName, normalPhone, phoneCountry, showPhone, zonesOf } from './countries.js';
 import { asCsv, readTable, guessPeople, phoneColumns, statusOf, PEOPLE_COLUMNS } from './files.js';
-import { fillText } from './core.js';
+import { LATE, fillText } from './core.js';
 import { normalIban, showIban } from './giving.js';
 import { MONTHS, birthdayOf, parseBirthday, monthFirst, showBirthday, upcoming } from './birthdays.js';
 import { givingPages } from './giving-pages.js';
@@ -209,7 +209,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.post('/checkin/guests', async (req, res) => {
     const p = await known(req), s = await core.currentService();
     if (p && s) await db.run('UPDATE attendance SET guests=? WHERE service_id=? AND person_id=?', int(req.body.guests, 0, 20), s.id, p.id);
-    pub(req, res, 'Saved', h`<div class="tick-big" aria-hidden="true">✓</div><h1>Saved. Enjoy the service!</h1>`);
+    pub(req, res, 'Saved', h`<div class="tick-big" aria-hidden="true">✓</div><h1>Saved. Thank you!</h1>`);
   });
   app.post('/checkin/forget', async (req, res) => { res.clearCookie('pid'); res.redirect(303, '/checkin'); });
 
@@ -391,10 +391,10 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     const line = (s) => [h`<a href="/services/${s.id}">${s.name}</a>`, when(req, s.starts_at), s.cancelled ? 'Cancelled' : s.total, s.headcount ?? '–'];
     const heads = ['Service', 'When', 'Checked in', 'Door count'];
     page(req, res, 'Services', h`<div class="head"><h1>Services</h1><a class="btn" href="/poster">QR poster</a></div>
-      <p>Check-in opens by itself an hour before each service and closes when it ends.</p>
-      <section><h2>Coming up and open now</h2>${table(heads, (await rows('ends_at>=? ORDER BY starts_at', now())).map(line), 'Nothing planned. Add your weekly services in Settings, or open check-in for something else below.')}</section>
-      <section><h2>Past services</h2>${table(heads, (await rows('ends_at<? ORDER BY starts_at DESC LIMIT 60', now())).map(line), 'None yet.')}</section>
-      <section><h2>Open check-in for something else</h2><p>It opens an hour before the start, so with the current time it opens right away. For an event you share, tick check-in on the event instead.</p><form method="post" class="row">${field('Name', input('name', '', 'required placeholder="Watch night"'))}${field('Starts', input('starts', wallInput(req, now()), 'type="datetime-local" required'))}${field('Length in minutes', input('minutes', '120', 'type="number" min="15" max="1440" required'))}<button>Open check-in</button></form></section>`);
+      <p>Check-in opens by itself an hour before each service and closes ${LATE / 6e4} minutes after it ends, so people can also scan afterwards. Tap a service to see who was there or to fill in attendance.</p>
+      <section><h2>Coming up and open now</h2>${table(heads, (await rows('ends_at>=? ORDER BY starts_at', now() - LATE)).map(line), 'Nothing planned. Add your weekly services in Settings, or open check-in for something else below.')}</section>
+      <section><h2>Past services</h2>${table(heads, (await rows('ends_at<? ORDER BY starts_at DESC LIMIT 60', now() - LATE)).map(line), 'None yet.')}</section>
+      <section><h2>Open check-in for something else, or add a past service</h2><p>Check-in opens an hour before the start, so with the current time it opens right away. For an event you share, tick check-in on the event instead.</p><form method="post" class="row">${field('Name', input('name', '', 'required placeholder="Watch night"'))}${field('Starts', input('starts', wallInput(req, now()), 'type="datetime-local" required'))}${field('Length in minutes', input('minutes', '120', 'type="number" min="15" max="1440" required'))}<button>Open check-in</button></form></section>`);
   });
   app.post('/services', admin, async (req, res) => {
     const t = need(parseLocal(req.body.starts, req.s.timezone), 'Choose a date and time.');
@@ -404,14 +404,29 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.get('/services/:id', admin, one('services'), async (req, res) => {
     const s = req.row, who = await db.all('SELECT p.id,p.name,p.phone,a.* FROM attendance a JOIN people p ON p.id=a.person_id WHERE a.service_id=? ORDER BY a.at DESC', s.id);
     const total = who.reduce((n, a) => n + 1 + a.guests, 0);
-    const how = { qr: 'QR code', tablet: 'Tablet', message: 'Text message' };
+    const how = { qr: 'QR code', tablet: 'Tablet', message: 'Text message', admin: 'Added by admin' };
+    const rest = s.starts_at <= now() && !s.cancelled ? await db.all(`SELECT id,name FROM people p WHERE status<>'inactive' AND NOT EXISTS(SELECT 1 FROM attendance WHERE service_id=? AND person_id=p.id) ORDER BY lower(name)`, s.id) : [];
+    const name = (x) => h`<a href="/people/${x.id}">${x.name}</a>${x.first_time ? h` <span class="tag">First time</span>` : ''}`, time = (x) => when(req, x.at, { hour: 'numeric', minute: '2-digit' });
+    const remove = (x) => h`<form method="post" action="/services/${s.id}/remove" data-confirm="Take ${x.name} off the list for this service?"><input type="hidden" name="person" value="${x.id}"><button class="link danger">Remove</button></form>`;
     page(req, res, s.name, h`<div class="head"><div><h1>${s.name}</h1><p>${when(req, s.starts_at)} to ${when(req, s.ends_at, { hour: 'numeric', minute: '2-digit' })}${s.cancelled ? ', cancelled' : ''}</p></div>
       ${s.ends_at > now() && h`<form method="post" action="/services/${s.id}/cancel"><button class="quiet">${s.cancelled ? 'Restore service' : 'Cancel service'}</button></form>`}</div>
       <div class="tiles"><div class="tile"><b>${total}</b><span>Checked in, with guests</span></div><div class="tile"><b>${who.filter((a) => a.first_time).length}</b><span>First-timers</span></div><div class="tile"><b>${s.headcount ?? '–'}</b><span>Counted at the door</span></div>
       ${s.headcount != null && h`<div class="tile"><b>${Math.max(0, s.headcount - total)}</b><span>Didn’t check in</span></div>`}</div>
-      ${table(['Name', 'Time', 'With them', 'How'], who.map((a) => [h`<a href="/people/${a.id}">${a.name}</a>${a.first_time ? h` <span class="tag">First time</span>` : ''}`, when(req, a.at, { hour: 'numeric', minute: '2-digit' }), a.guests, how[a.method]]), 'Nobody has checked in yet.')}`);
+      ${table(['Name', 'Time', 'With them', 'How', ''], who.map((x) => [name(x), x.method === 'admin' ? '–' : time(x), x.guests, how[x.method], remove(x)]), 'Nobody has checked in yet.')}
+      ${s.starts_at <= now() && !s.cancelled && h`<section><h2>Fill in attendance</h2><p>For people who were there but didn’t scan. You can do this at any time, also for past services.</p>
+        ${rest.length > 0 && h`<form method="post" action="/services/${s.id}/add"><div class="ticks">${rest.map((p) => h`<label class="check"><input type="checkbox" name="person" value="${p.id}"><span>${p.name}</span></label>`)}</div><button>Save attendance</button></form>`}
+        <form method="post" action="/services/${s.id}/count" class="row">${field('Or only the total number of people', input('count', s.headcount ?? '', 'type="number" min="0" max="100000" inputmode="numeric" required'))}<button class="quiet">Save number</button></form></section>`}`);
   });
   app.post('/services/:id/cancel', admin, one('services'), async (req, res) => { await db.run('UPDATE services SET cancelled=1-cancelled WHERE id=?', req.row.id); go(res, `/services/${req.row.id}`, 'Updated.'); });
+  app.post('/services/:id/remove', admin, one('services'), async (req, res) => { await db.run('DELETE FROM attendance WHERE service_id=? AND person_id=?', req.row.id, int(req.body.person, 1, 1e9)); go(res, `/services/${req.row.id}`, 'Taken off the list.'); });
+  const held = (req, res, next) => { need(req.row.starts_at <= now() && !req.row.cancelled, 'This service hasn’t started or was cancelled.'); next(); };
+  app.post('/services/:id/add', admin, one('services'), held, async (req, res) => {
+    const ids = need([].concat(req.body.person ?? []), 'Tick at least one person.').map((x) => int(x, 0, 1e9)), people = await db.all('SELECT * FROM people WHERE id=ANY(?::int[])', ids);
+    need(people.length > 0, 'Tick at least one person.');
+    for (const person of people) await core.checkIn({ person, method: 'admin', at: req.row });
+    go(res, `/services/${req.row.id}`, people.length === 1 ? `${people[0].name} was added.` : `${people.length} people were added.`);
+  });
+  app.post('/services/:id/count', admin, one('services'), held, async (req, res) => { await db.run('UPDATE services SET headcount=? WHERE id=?', int(req.body.count, 0, 1e5), req.row.id); go(res, `/services/${req.row.id}`, 'Number saved.'); });
   app.get('/poster', admin, async (req, res) => {
     const svg = await QRCode.toString(`${baseUrl}/checkin`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
     page(req, res, 'QR poster', h`<div class="head noprint"><h1>QR poster</h1><div class="actions"><a class="btn quiet" href="/checkin?kiosk=1">Tablet check-in</a><button data-print>Print</button></div></div>

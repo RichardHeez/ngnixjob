@@ -18,7 +18,7 @@ button:hover,.btn:hover{background:var(--main-dark)}button:disabled{opacity:.5;c
 .link,.link:hover{background:none;border:0;padding:.4rem 0;font-weight:400;text-decoration:underline;color:var(--main)}.danger,.danger:hover{color:var(--bad)}
 .field{display:block;margin:0 0 1rem}.field>span{display:block;font-weight:600;margin-bottom:.3rem}.field small,.muted{color:var(--soft)}.field small{display:block;margin-top:.25rem;font-size:.875rem}
 input:not([type=checkbox]),select,textarea{font:inherit;color:inherit;width:100%;min-width:0;padding:.6rem .7rem;border:1px solid #77767d;border-radius:8px;background:#101013}
-.check{display:flex;gap:.6rem;align-items:start;margin:0 0 1rem}.check input{width:1.2rem;height:1.2rem;margin:.15rem 0 0;flex:none;accent-color:var(--main)}
+.check{display:flex;gap:.6rem;align-items:start;margin:0 0 1rem}.check input{width:1.2rem;height:1.2rem;margin:.15rem 0 0;flex:none;accent-color:var(--main)}.ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.2rem 1rem;max-height:24rem;overflow:auto;margin-bottom:1rem}.ticks .check{margin:0;padding:.55rem 0}
 fieldset{border:0;padding:0;margin:0 0 1rem;min-width:0}legend{font-weight:600;padding:0;margin-bottom:.4rem}fieldset .check{margin-bottom:.5rem}.narrow{max-width:34rem}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 .8rem;align-items:end;margin-top:1rem}.row button{margin-bottom:1rem;justify-self:start}
 .filters{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}.filters input{flex:2 1 220px;width:auto}.filters select{flex:1 1 130px;width:auto}
 .inline{display:flex;gap:.5rem}.inline select{min-width:9rem}

@@ -42,7 +42,8 @@ Deploy previews can contain a copy of the real data. Keep them private.
 
 ## How attendance works
 
-- Check-in opens an hour before each service and closes when it ends. For a group meeting it is open on the day, once the meeting has been opened under **Groups**.
+- Check-in opens an hour before each service and closes 2 hours 15 minutes after it ends (17:00 for the Sunday service), so people can also scan afterwards. Scanning twice counts once.
+- **Fill in attendance:** under **Services**, open any service, also a past one, and tick who was there, or enter only the total. An admin can also remove someone. A past service that isn’t listed can be added there first.
 - Every Sunday is open from 7:00 to 22:00 from the start. Change this under **Settings > Weekly services**. For an event, tick **Open check-in at this event**. For anything else, use **Services**.
 - **Reports:** attendance, absentees, first-time visitors, people, groups, follow-up, events, messages and giving. Choose dates, a group or a status, then download Excel or CSV, or print to PDF. **Download everything** puts them all in one Excel file. Treasurers see only the giving reports.
 - **One QR code for everything:** people scan it and enter their phone number. Next time they only confirm it. The number finds their record, and attendance goes to the service or group meeting that is on. If both are on, they choose.

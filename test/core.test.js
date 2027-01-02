@@ -10,7 +10,7 @@ test('weekly schedule creates services once, and check-in opens and closes itsel
   assert.deepEqual((await db.all('SELECT starts_at FROM services')).map((r) => r.starts_at), [SUN]);
   assert.equal(await core.currentService(), undefined);
   c.t = SUN - 30 * 6e4; assert.ok(await core.currentService());
-  c.t = SUN + 121 * 6e4; assert.equal(await core.currentService(), undefined);
+  c.t = SUN + 256 * 6e4; assert.equal(await core.currentService(), undefined);
 });
 test('back-to-back services: the running one wins until it ends', async (t) => {
   const { c, core, service } = await setup(t);
@@ -43,7 +43,7 @@ test('three missed weeks raise one follow-up; an empty service is not counted; r
   const { c, db, core, service } = await setup(t);
   await db.set('absent_on', '1');
   const ama = await core.addPerson({ name: 'Ama', phone: '+233244000001', consent: 1 }), kofi = await core.addPerson({ name: 'Kofi', phone: '+233244000002', consent: 1 });
-  const week = async (n, ...people) => { const t = SUN + n * 7 * DAY; await service(t); c.t = t; for (const person of people) await core.checkIn({ person, method: 'qr' }); c.t = t + 3 * 36e5; await core.tick(); };
+  const week = async (n, ...people) => { const t = SUN + n * 7 * DAY; await service(t); c.t = t; for (const person of people) await core.checkIn({ person, method: 'qr' }); c.t = t + 5 * 36e5; await core.tick(); };
   await week(0, ama, kofi); await week(1, kofi); await week(2); await week(3, kofi);
   assert.equal((await open(db, 'absent')).length, 0);
   await week(4, kofi);
@@ -99,4 +99,19 @@ test('the devotional reminder goes out once a day, only when there is one', asyn
   c.t = SUN - 2 * 36e5; await core.tick(); await core.tick(); assert.deepEqual(await sent(), [`Hi Ama, today's devotional is Hope (Rom 15:13). Read it with us: http://x/community/devotionals`]); assert.equal(c.due, SUN + 22 * 36e5);
   c.t = SUN + DAY; await core.tick(); assert.equal((await sent()).length, 1); // nothing was written for that day
   c.t = SUN + 2 * DAY + 4 * 36e5; await core.tick(); assert.equal((await sent()).length, 1); // too late in the day
+});
+test('check-in stays open after the service, for people who scan on their way out', async (t) => {
+  const { c, db, core, service } = await setup(t), H = 36e5, LATE = 2.25 * H;
+  const ama = await core.addPerson({ name: 'Ama', phone: '+233244000001', consent: 1 }), kofi = await core.addPerson({ name: 'Kofi', phone: '+233244000002', consent: 1 });
+  const first = await service(SUN), end = SUN + 2 * H, scan = (person) => core.checkIn({ person, method: 'qr' });
+  c.t = SUN; await scan(ama);
+  c.t = end + 2 * H; await core.tick(); assert.equal((await db.get('SELECT processed FROM services WHERE id=?', first)).processed, 0); // nobody is "missing" yet
+  assert.equal(c.due, end + LATE + 1000);
+  assert.equal((await scan(kofi)).result, 'ok'); assert.equal((await scan(ama)).result, 'again');
+  assert.equal((await db.get('SELECT count(*)::int AS n FROM attendance WHERE service_id=?', first)).n, 2);
+  c.t = end + LATE + 1; assert.equal(await core.currentService(), undefined); await core.tick();
+  assert.equal((await db.get('SELECT processed FROM services WHERE id=?', first)).processed, 1);
+  // A next service that is open, or running, comes before the one that just ended.
+  const next = await service(end + 1.5 * H); c.t = end + 0.4 * H; assert.equal((await core.currentService()).id, first);
+  c.t = end + 0.8 * H; assert.equal((await core.currentService()).id, next); c.t = end + 2 * H; assert.equal((await core.currentService()).id, next);
 });

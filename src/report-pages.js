@@ -5,7 +5,7 @@ import { MONTHS } from './birthdays.js';
 import { KINDS, METHODS } from './giving.js';
 
 const STATUS = { visitor: 'Visitor', member: 'Member', inactive: 'Inactive' };
-const HOW = { qr: 'QR code', tablet: 'Tablet', message: 'Text message' };
+const HOW = { qr: 'QR code', tablet: 'Tablet', message: 'Text message', admin: 'Added by admin' };
 const CHANNEL = { sms: 'SMS', whatsapp: 'WhatsApp', email: 'Email' };
 const KIND = Object.fromEntries(KINDS);
 const DAY = /^\d{4}-\d\d-\d\d$/;

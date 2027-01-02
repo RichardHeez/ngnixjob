@@ -112,6 +112,13 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const meet = (await leader(`${cell}/meetings`, { day: '2026-11-01', teaching: '1' })).to;
   assert.equal((await leader(`${cell}/meetings`, { day: '2026-11-01' })).to, meet);
   assert.equal((await leader(`${cell}/meetings`, { day: '2026-11-02' })).status, 400);
+  // An admin fills in attendance for a service that is over, and corrects it.
+  c.t = SUN + 9 * 36e5; const old = (await admin('/services', { name: 'Old service', starts: '2026-10-04T10:00', minutes: '120' })).to, there = async () => (await db.all('SELECT person_id,method FROM attendance WHERE service_id=? ORDER BY person_id', +old.split('/').at(-1)));
+  assert.match((await admin(old)).body, new RegExp(`name="person" value="${kofi}"`)); assert.equal((await admin(`${old}/add`, {})).status, 400);
+  await admin(`${old}/add`, { person: kofi }); await admin(`${old}/add`, { person: kofi }); assert.deepEqual(await there(), [{ person_id: kofi, method: 'admin' }]);
+  await admin(`${old}/count`, { count: '52' }); assert.match((await admin(old)).body, /<b>52<\/b>/);
+  for (const x of ['add', 'remove', 'count']) assert.notEqual((await leader(`${old}/${x}`, { person: ama, count: 1 })).to, old); assert.deepEqual(await there(), [{ person_id: kofi, method: 'admin' }]);
+  await admin(`${old}/remove`, { person: kofi }); assert.deepEqual(await there(), []); await db.run('DELETE FROM services WHERE id=?', +old.split('/').at(-1));
   const phone = client(); c.t = SUN + 10 * 36e5; // evening: the service is over
   assert.match((await phone('/checkin', { phone: '0244000077' })).body, /first time/);
   assert.match((await phone('/checkin', { phone: '0244000077', name: 'New Friend' })).body, /You’re checked in/);
