@@ -72,7 +72,7 @@ A private feed with posts, photos, videos, comments and emoji reactions, for the
 - **Photos and videos** are kept in Netlify Blobs in Frankfurt (`src/media.js`), up to 6 per post, 30 seconds and 100 MB per video, and are only served to people who can see the post. Videos are not converted, so MP4 is the safest format. Deleting a post deletes its files.
 - **Prayer:** a request goes to the admins only, unless the person shares it with everyone. They can hide their name from other members. Requests can be marked as answered.
 - **Devotional:** the whole church follows one topic a week. An admin opens **Plan the weeks**, picks a ready topic (`src/topics.js`) or types their own, and can add an intro video. Each day has a passage, text, question and prayer, and a place to talk about it. Days can be prepared ahead; members see each one on its date. Videos are links: YouTube and Vimeo play in the page. An optional daily reminder goes to people who agreed to messages.
-- **My journal:** private notes, under a devotional or on their own. No page shows them to anyone else, including admins. They are stored as plain text in the database, so whoever manages the database could read them.
+- **My journal:** private notes, under a devotional or on their own (`src/journal.js`). Each person chooses a journal password. Entries are encrypted with a key that only that password opens, so admins, people with a copied sign-in link and whoever manages the database can't read them. It opens once per device. Nobody can reset the password: someone who forgets it can only delete their entries and start again. The server holds the text for a moment while the owner saves or reads it.
 
 ## Birthdays
 

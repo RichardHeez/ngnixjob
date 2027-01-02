@@ -2,6 +2,7 @@ import { h, raw, localMs } from './lib.js';
 import { field, input, select, check, table } from './views.js';
 import { parseDay } from './giving.js';
 import { areas } from './prayer-pages.js';
+import { journalPages } from './journal.js';
 import { TOPICS } from './topics.js';
 
 const DAY = 864e5, NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -55,15 +56,13 @@ export function devotionalPages(app, { db, core, viewer, page, go, need, text, i
         return h`<li>${open ? h`<a href="/community/devotionals/${x.id}" aria-label="${label}"${d === day && raw(' aria-current="page"')} class="${x.done ? 'done' : ''}"><span>${n}</span><b>${x.done ? '✓' : +d.slice(8)}</b></a>` : h`<span class="off"><span>${n}</span><b>${+d.slice(8)}</b></span>`}</li>`; })}</ol>
       ${run > 0 && h`<p class="run">${run === 1 ? 'You’ve read 1 day.' : `You’ve read ${run} days in a row.`}</p>`}</section>`;
   };
-  const journalForm = (j, action, button) => h`<form method="post" action="${action}">${box('What stands out to you?', area('notice', 3, j.notice))}${box('What will I do with this?', area('act', 2, j.act))}${box('My prayer', area('prayer', 2, j.prayer))}<button>${button}</button></form>`;
   const view = async (req, d) => {
     const reads = (await db.get('SELECT count(*) AS n FROM devotional_reads WHERE devotional_id=?', d.id)).n, done = Boolean(await db.get(`SELECT 1 AS x FROM devotional_reads WHERE devotional_id=? AND ${ME}`, d.id, ...me(req)));
-    const j = await db.get(`SELECT * FROM journal WHERE devotional_id=? AND ${ME}`, d.id, ...me(req));
     const talk = await db.all(`SELECT c.*, coalesce(p.name,u.name,'Former team member') AS author FROM devotional_comments c LEFT JOIN people p ON p.id=c.person_id LEFT JOIN users u ON u.id=c.user_id WHERE c.devotional_id=? ORDER BY c.id LIMIT 500`, d.id), url = `/community/devotionals/${d.id}`;
     return h`<article class="post devo"><p class="muted">${dayText(d.day)}${d.day > today(req) && h` <span class="tag">Not shown yet</span>`}</p><h2>${d.title}</h2>${d.scripture && h`<p>${bible(d.scripture)}</p>`}
         ${d.body && h`<p class="pre">${linked(d.body)}</p>`}${d.link && video(d.link, 'Watch or listen')}${d.question && h`<h3>Think about it</h3><p class="pre">${d.question}</p>`}${d.prayer && h`<h3>Pray</h3><p class="pre">${d.prayer}</p>`}
         <div class="actions"><form method="post" action="${url}/read"><button class="${done ? 'quiet' : ''}">${done ? '✓ Read' : 'I’ve read it'}</button></form><span class="muted">${reads === 1 ? '1 person has' : `${reads} people have`} read this</span></div></article>
-      <section id="journal"><h2>My journal</h2><p class="muted">Only you can see this in the app. Admins can’t.</p>${journalForm(j ?? {}, `${url}/journal`, j ? 'Save changes' : 'Save to my journal')}</section>
+      ${await journalUnder(req, d)}
       <section id="talk"><h2>Talk about it</h2><p class="muted">Everyone in the community can read this.</p>${talk.map((c) => h`<div class="comment" id="t${c.id}"><p class="by"><b>${c.author}</b><span class="muted">${when(req, c.created_at)}</span></p><p class="pre">${linked(c.body)}</p>${(mine(req, c) || req.me.admin) && h`<form method="post" action="${url}/talk/${c.id}/delete" data-confirm="Delete this comment?"><button class="link danger">Delete</button></form>`}</div>`)}
         <form method="post" action="${url}/talk">${field(d.question ? 'Share your answer or a thought' : 'Share a thought', h`<textarea name="body" rows="2" required maxlength="2000"></textarea>`)}<button>Share</button></form></section>
       ${req.me.admin && h`<section><div class="actions"><a class="btn quiet" href="/messages/new?devotional=${d.id}">Announce it</a></div><details><summary>Edit devotional</summary>${form(d)}<form method="post" action="${url}/delete" data-confirm="Delete this devotional and its discussion? Journal entries are kept."><button class="link danger">Delete devotional</button></form></details></section>`}`;
@@ -104,34 +103,7 @@ export function devotionalPages(app, { db, core, viewer, page, go, need, text, i
     res.redirect(303, `/community/devotionals/${req.row.id}#talk`);
   });
 
-  // ---------- Journal ----------
-  const words = (req) => { const b = req.body, v = [text(b.notice, 5000), text(b.act, 5000), text(b.prayer, 5000)]; need(v.some(Boolean), 'Write something first.'); return v; };
-  app.post('/community/devotionals/:id/journal', viewer, one, async (req, res) => {
-    const v = words(req), d = req.row;
-    if (!await db.run(`UPDATE journal SET notice=?,act=?,prayer=? WHERE devotional_id=? AND ${ME}`, ...v, d.id, ...me(req)))
-      await db.run('INSERT INTO journal(devotional_id,person_id,user_id,day,title,notice,act,prayer) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', d.id, req.me.person_id, req.me.user_id, today(req), d.title, ...v);
-    await markRead(req);
-    go(res, `/community/devotionals/${d.id}`, 'Saved to your journal.');
-  });
-  const PARTS = [['notice', ''], ['act', 'What I will do'], ['prayer', 'My prayer']];
-  app.get('/community/journal', viewer, async (req, res) => {
-    const q = text(req.query.q, 100), from = int(req.query.from, 0, 1e6), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-    const rows = await db.all(`SELECT * FROM journal WHERE ${ME} AND (title ILIKE ? OR notice ILIKE ? OR act ILIKE ? OR prayer ILIKE ?) ORDER BY day DESC, id DESC LIMIT 31 OFFSET ?`, ...me(req), like, like, like, like, from);
-    page(req, res, 'My journal', frame(req, 'My journal', h`<p class="muted">Only you can see your journal in the app. Admins can’t.</p>
-      <details${!rows.length && !q && raw(' open')}><summary>Write a new entry</summary><section><form method="post">${field('Title (optional)', input('title', '', 'maxlength="120"'))}${box('What’s on your heart?', area('notice', 5))}${box('What will I do with this?', area('act', 2))}${box('My prayer', area('prayer', 2))}<button>Save entry</button></form></section></details>
-      ${(rows.length > 0 || q) && h`<form class="filters">${input('q', q, 'type="search" placeholder="Search my journal" aria-label="Search my journal"')}<button class="quiet">Search</button></form>`}
-      ${rows.slice(0, 30).map((j) => h`<article class="post" id="j${j.id}"><p class="by"><b>${j.devotional_id ? h`<a href="/community/devotionals/${j.devotional_id}">${j.title}</a>` : j.title || 'Journal entry'}</b><span class="muted">${dayText(j.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></p>${PARTS.map(([k, name]) => j[k] && h`${name && h`<h3>${name}</h3>`}<p class="pre">${j[k]}</p>`)}
-        <details><summary>Edit</summary>${journalForm(j, `/community/journal/${j.id}`, 'Save changes')}<form method="post" action="/community/journal/${j.id}/delete" data-confirm="Delete this journal entry? You can’t get it back."><button class="link danger">Delete entry</button></form></details></article>`)}
-      ${!rows.length && h`<p class="empty">${q ? 'Nothing found.' : 'Your journal is empty. Write here, or under the daily devotional.'}</p>`}
-      <p class="actions">${rows.length > 30 && h`<a class="btn quiet" href="/community/journal?${new URLSearchParams({ q, from: from + 30 })}">Older entries</a>`}${rows.length > 0 && h`<a href="/community/journal/download">Download my journal</a>`}</p>`));
-  });
-  app.post('/community/journal', viewer, async (req, res) => { await db.run('INSERT INTO journal(person_id,user_id,day,title,notice,act,prayer) VALUES(?,?,?,?,?,?,?)', req.me.person_id, req.me.user_id, today(req), text(req.body.title, 120), ...words(req)); go(res, '/community/journal', 'Saved to your journal.'); });
-  app.get('/community/journal/download', viewer, async (req, res) => {
-    const rows = await db.all(`SELECT * FROM journal WHERE ${ME} ORDER BY day, id`, ...me(req));
-    res.attachment('my-journal.txt').type('text/plain; charset=utf-8').send(rows.map((j) => [`${j.day}  ${j.title}`.trim(), ...PARTS.filter(([k]) => j[k]).map(([k, name]) => (name ? `${name}:\n${j[k]}` : j[k]))].join('\n\n')).join('\n\n----------\n\n'));
-  });
-  app.post('/community/journal/:id', viewer, async (req, res) => { need(await db.run(`UPDATE journal SET notice=?,act=?,prayer=? WHERE id=? AND ${ME}`, ...words(req), int(req.params.id, 0, 1e9), ...me(req)) > 0, 'That entry no longer exists.'); go(res, `/community/journal#j${int(req.params.id, 0, 1e9)}`, 'Saved.'); });
-  app.post('/community/journal/:id/delete', viewer, async (req, res) => { await db.run(`DELETE FROM journal WHERE id=? AND ${ME}`, int(req.params.id, 0, 1e9), ...me(req)); go(res, '/community/journal', 'Entry deleted.'); });
+  const { journalUnder } = journalPages(app, { db, viewer, page, go, need, text, int, limit, frame, today, dayText, secure: core.baseUrl.startsWith('https:'), one, markRead });
 
   // ---------- Planning the weeks ----------
   const HOURS = Array.from({ length: 15 }, (_, i) => [i + 5, `${i + 5}:00`]), WAYS = [['email', 'Email (free with your own mail)'], ['whatsapp', 'WhatsApp'], ['sms', 'SMS']];

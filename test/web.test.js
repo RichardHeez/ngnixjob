@@ -198,14 +198,34 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const asAma = (p, f) => amaPhone(p, f, { cookie: 'mid=ama-session' }), kDev = (await db.get('SELECT id FROM devotionals WHERE day=?', '2026-11-17')).id, kUrl = `/community/devotionals/${kDev}`;
   const tue = (await asAma('/community/devotionals')).body;
   assert.match(tue, /Peace in hard times[^]*data-video="https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghijk[^]*In the storm/); assert.match((await asAma('/community')).body, /Read today’s/);
-  // The journal belongs to its writer only.
-  await asAma(`${kUrl}/journal`, { notice: 'Secret thought', act: '', prayer: 'Help me' }); await asAma(`${kUrl}/journal`, { notice: 'Secret thought two', act: '', prayer: '' });
-  await asAma('/community/journal', { title: 'Free', notice: 'Own words' });
-  assert.equal((await db.get('SELECT count(*) AS n FROM journal')).n, 2); const jr = (await db.get('SELECT id FROM journal WHERE devotional_id=?', kDev)).id;
-  assert.match((await asAma('/community/journal')).body, /Secret thought two/); assert.match((await asAma('/community/journal/download')).body, /In the storm[^]*Secret thought two[^]*Own words/);
-  for (const other of [admin, leader]) for (const u of [kUrl, '/community/journal', '/community/journal/download', `/people/${ama}`, '/community/devotionals']) { const r = await other(u); if (other === admin) assert.equal(r.status, 200); assert.doesNotMatch(r.body, /Secret thought/); }
-  assert.match((await leader(kUrl)).body, /My journal/);
-  assert.equal((await admin(`/community/journal/${jr}`, { notice: 'changed' })).status, 400); await admin(`/community/journal/${jr}/delete`, {}); assert.equal((await db.get('SELECT notice FROM journal WHERE id=?', jr)).notice, 'Secret thought two');
+  // The journal belongs to its writer only. Being signed in as them isn't enough: it needs their journal password.
+  await db.run("INSERT INTO journal(person_id,day,title,notice) VALUES(?,'2026-11-01','Early','Secret early')", ama); // from before the lock
+  assert.match((await asAma(kUrl)).body, /Lock my journal/); assert.doesNotMatch((await asAma('/community/journal')).body, /Secret early/);
+  assert.equal((await asAma('/community/journal', { notice: 'Too soon' })).to, '/community/journal');
+  for (const bad of [{ password: 'short', again: 'short' }, { password: 'green pastures', again: 'green pasture' }]) assert.equal((await asAma('/community/journal/password', bad)).status, 400);
+  const lockRes = await fetch(`${base}/community/journal/password`, { method: 'POST', redirect: 'manual', headers: { cookie: 'mid=ama-session' }, body: new URLSearchParams({ password: 'green pastures', again: 'green pastures', devotional: kDev }) });
+  assert.equal(lockRes.headers.get('location'), `${kUrl}#journal`); const jk = lockRes.headers.getSetCookie().find((x) => x.startsWith('jk=')); assert.match(jk, /HttpOnly/); assert.match(jk, /Path=\/community/);
+  const own = (p, f) => amaPhone(p, f, { cookie: `mid=ama-session; ${jk.split(';')[0]}` });
+  await own(`${kUrl}/journal`, { notice: 'Secret thought', act: '', prayer: 'Help me' }); await own(`${kUrl}/journal`, { notice: 'Secret thought two', act: '', prayer: '' });
+  await own('/community/journal', { title: 'Free', notice: 'Own words' });
+  const jrows = await db.all('SELECT * FROM journal'); assert.equal(jrows.length, 3); assert.doesNotMatch(JSON.stringify([jrows, await db.all('SELECT * FROM journal_keys')]), /Secret|Own words|Free|Early|storm|green/);
+  const jr = jrows.find((x) => x.devotional_id === kDev).id;
+  assert.match((await own(kUrl)).body, /Secret thought two/); assert.match((await own('/community/journal?q=SECRET')).body, /Secret thought two[^]*Secret early/); assert.doesNotMatch((await own('/community/journal?q=secret')).body, /Own words/);
+  assert.match((await own('/community/journal/download')).body, /Early[^]*In the storm[^]*Secret thought two[^]*Own words/);
+  for (const other of [admin, leader, kofiPhone]) for (const u of [kUrl, '/community/journal', '/community/journal/download', `/people/${ama}`, '/community/devotionals']) { const r = await other(u); if (other === admin) assert.ok(r.status < 400); assert.doesNotMatch(r.body, /Secret|Own words/); }
+  // An admin opens Ama's personal link: signed in as Ama, but the journal stays shut.
+  const spy = client(), sly = (await admin(`/people/${ama}/invite`, {})).body.match(/\/join\/([\w-]+)/)[1]; assert.equal((await spy(`/join/${sly}`, {})).to, '/community');
+  for (const u of [kUrl, '/community/journal']) { const r = (await spy(u)).body; assert.match(r, /Your journal is locked/); assert.doesNotMatch(r, /Secret|Own words/); }
+  assert.equal((await spy('/community/journal/download')).status, 303); assert.equal((await spy('/community/journal/password', { password: 'new password', again: 'new password' })).status, 400);
+  assert.equal((await spy(`/community/journal/${jr}`, { notice: 'changed' })).status, 303); await spy(`/community/journal/${jr}/delete`, {});
+  for (let i = 0; i < 10; i++) assert.equal((await spy('/community/journal/unlock', { password: `guess number ${i}` })).status, 400); assert.equal((await spy('/community/journal/unlock', { password: 'green pastures' })).status, 429);
+  c.t += 16 * 6e4; await spy('/community/journal/unlock', { password: 'green pastures' }); assert.match((await spy('/community/journal')).body, /Secret thought two/); // the real password opens it on a new phone
+  await spy('/community/journal/lock', {}); assert.match((await spy('/community/journal')).body, /Your journal is locked/);
+  // Someone else's key doesn't open it, and an entry moved to another person can't be read.
+  await admin('/community/journal/password', { password: 'admin secret', again: 'admin secret' }); assert.equal((await admin(`/community/journal/${jr}`, { notice: 'changed' })).status, 400); await admin(`/community/journal/${jr}/delete`, {});
+  await admin('/community/journal', { notice: 'Mine' }); await admin('/community/journal/reset', {}); assert.match((await admin('/community/journal')).body, /Lock my journal/);
+  assert.equal((await own(`/community/journal/${jr}`, { notice: 'Secret thought two', act: 'Rest' })).status, 303); assert.match((await own('/community/journal')).body, /In the storm[^]*Secret thought two[^]*Rest/);
+  assert.equal((await db.get('SELECT count(*) AS n FROM journal')).n, 3);
   // Reading, the run of days and the discussion.
   assert.match((await asAma(kUrl)).body, /1 person has read this/); assert.match((await asAma(kUrl)).body, /You’ve read 1 day\./);
   await asAma(`/community/devotionals/${kDev - 1}/read`, {}); assert.match((await asAma(kUrl)).body, /You’ve read 2 days in a row/);
@@ -213,7 +233,7 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   assert.match((await leader(kUrl)).body, /He was in (?!<b>)\S+my/); assert.equal((await leader(`${kUrl}/talk/${tk}/delete`, {})).status, 403);
   assert.match((await admin(wkUrl)).body, /In the storm<\/a><\/td><td>1<\/td><td>1/); await admin(`${kUrl}/talk/${tk}/delete`, {}); assert.equal((await db.all('SELECT id FROM devotional_comments')).length, 0);
   await admin('/community/weeks/reminder', { on: '1', hour: '6', channel: 'sms' }); assert.equal((await db.settings()).devotional_hour, '6'); await admin('/community/weeks/reminder', { hour: '6', channel: 'sms' });
-  await admin(`${kUrl}/delete`, {}); assert.match((await asAma('/community/journal')).body, /In the storm[^]*Secret thought two/); await admin(`${wkUrl}/delete`, {});
+  await admin(`${kUrl}/delete`, {}); assert.match((await own('/community/journal')).body, /In the storm[^]*Secret thought two/); await admin(`${wkUrl}/delete`, {});
   c.t = real;
   // Videos: in parts, 30 seconds at most, and any piece on request.
   const vid = Buffer.alloc(PART + 1000, 5); vid.write('ftyp', 4, 'latin1'); vid[PART + 3] = 9;

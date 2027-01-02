@@ -143,7 +143,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   });
   app.post('/logout', async (req, res) => {
     if (req.cookies.sid) await db.run('DELETE FROM sessions WHERE hash=?', sha(req.cookies.sid));
-    res.clearCookie('sid'); res.redirect(303, '/login');
+    res.clearCookie('sid'); res.clearCookie('jk', { path: '/community' }); res.redirect(303, '/login');
   });
 
   // ---------- Public check-in ----------

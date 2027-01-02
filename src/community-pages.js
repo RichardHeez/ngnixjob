@@ -53,7 +53,7 @@ export function communityPages(app, { db, core, page, pub, go, need, text, int, 
     await db.run('INSERT INTO member_sessions VALUES(?,?,?)', sha(t), l.person_id, now() + 180 * DAY);
     cookie(res, 'mid', t, 180); go(res, '/community');
   });
-  app.post('/community/logout', async (req, res) => { if (req.cookies.mid) await db.run('DELETE FROM member_sessions WHERE hash=?', sha(req.cookies.mid)); res.clearCookie('mid'); res.redirect(303, '/community/login'); });
+  app.post('/community/logout', async (req, res) => { if (req.cookies.mid) await db.run('DELETE FROM member_sessions WHERE hash=?', sha(req.cookies.mid)); res.clearCookie('mid'); res.clearCookie('jk', { path: '/community' }); res.redirect(303, '/community/login'); });
   app.post('/people/:id/invite', admin, async (req, res) => {
     const p = need(await db.get('SELECT id,name,phone FROM people WHERE id=?', int(req.params.id, 0, 1e9)), 'That person no longer exists.'), url = await makeLink(p.id);
     const note = `Hi ${p.name.split(' ')[0]}, here is your personal link to the ${req.s.church_name} community: ${url}`;
