@@ -43,6 +43,7 @@ Deploy previews can contain a copy of the real data. Keep them private.
 ## How attendance works
 
 - Check-in opens an hour before each service and closes 2 hours 15 minutes after it ends (17:00 for the Sunday service), so people can also scan afterwards. Scanning twice counts once.
+- **Send by WhatsApp:** on a service’s page, until check-in closes. It lists everyone who hasn’t checked in, with a button that opens the admin’s own WhatsApp with a personal message and the check-in link. Nothing is sent automatically.
 - **Fill in attendance:** under **Services**, open any service, also a past one, and tick who was there, or enter only the total. An admin can also remove someone. A past service that isn’t listed can be added there first.
 - Every Sunday is open from 7:00 to 22:00 from the start. Change this under **Settings > Weekly services**. For an event, tick **Open check-in at this event**. For anything else, use **Services**.
 - **Reports:** attendance, absentees, first-time visitors, people, groups, follow-up, events, messages and giving. Choose dates, a group or a status, then download Excel or CSV, or print to PDF. **Download everything** puts them all in one Excel file. Treasurers see only the giving reports.

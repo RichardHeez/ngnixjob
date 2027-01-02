@@ -11,6 +11,12 @@ $$('form[data-confirm]', (f) => f.addEventListener('submit', (e) => { if (!confi
 $$('[data-reload]', (el) => setTimeout(() => location.replace(el.dataset.reload), 4000));
 $$('[data-print]', (b) => b.addEventListener('click', () => print()));
 $$('[data-back]', (b) => b.addEventListener('click', () => history.back()));
+// Remembers on this phone who was already written to, so nobody gets the same message twice.
+$$('[data-sent]', (a) => {
+  const key = `sent-${a.dataset.sent}`, mark = () => { a.textContent = 'Opened ✓'; a.classList.add('quiet'); };
+  try { if (localStorage.getItem(key)) mark(); } catch { /* private browsing */ }
+  a.addEventListener('click', () => { mark(); try { localStorage.setItem(key, '1'); } catch { /* private browsing */ } });
+});
 $$('[data-copy]', (b) => b.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { prompt('Copy this link:', b.dataset.copy); }
 }));

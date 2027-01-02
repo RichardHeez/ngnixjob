@@ -119,6 +119,14 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   await admin(`${old}/count`, { count: '52' }); assert.match((await admin(old)).body, /<b>52<\/b>/);
   for (const x of ['add', 'remove', 'count']) assert.notEqual((await leader(`${old}/${x}`, { person: ama, count: 1 })).to, old); assert.deepEqual(await there(), [{ person_id: kofi, method: 'admin' }]);
   await admin(`${old}/remove`, { person: kofi }); assert.deepEqual(await there(), []); await db.run('DELETE FROM services WHERE id=?', +old.split('/').at(-1));
+  // Personal WhatsApp messages with the check-in link, for people who haven't checked in.
+  const wa = '/services/1/whatsapp', svc1 = await db.get('SELECT * FROM services WHERE id=1'), was = c.t; c.t = svc1.ends_at + 36e5;
+  const absentee = (await db.get(`INSERT INTO people(name,phone,status,consent,notes,token,created_at) VALUES('Esi Test','+32470000999','member',1,'','esi-token',0) RETURNING id`)).id;
+  const ask = (await admin(wa)).body, url = ask.match(/https:\/\/wa\.me\/32470000999\?text=([^"]+)"/); assert.match(decodeURIComponent(url[1]), /^Hi Esi! [^]*https:\/\/[^ ]+\/checkin/); assert.doesNotMatch(decodeURIComponent(url[1]), /[{}]/);
+  for (const { phone: done } of await db.all('SELECT phone FROM people p JOIN attendance a ON a.person_id=p.id WHERE a.service_id=1 AND phone IS NOT NULL')) assert.ok(!ask.includes(`wa.me/${done.slice(1)}?`));
+  assert.equal((await admin(wa, { message: 'no address' })).status, 400); await admin(wa, { message: 'Yo {first_name} {link}' }); assert.match((await admin(wa)).body, /text=Yo%20Esi%20https/);
+  assert.notEqual((await leader(wa)).status, 200); assert.equal((await guest(wa)).to, '/login');
+  c.t = svc1.ends_at + 3 * 36e5; assert.equal((await admin(wa)).status, 303); await db.run('DELETE FROM people WHERE id=?', absentee); c.t = was;
   const phone = client(); c.t = SUN + 10 * 36e5; // evening: the service is over
   assert.match((await phone('/checkin', { phone: '0244000077' })).body, /first time/);
   assert.match((await phone('/checkin', { phone: '0244000077', name: 'New Friend' })).body, /You’re checked in/);

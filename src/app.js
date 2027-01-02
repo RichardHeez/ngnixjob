@@ -6,7 +6,7 @@ import { token } from './db.js';
 import { h, raw, sha, hashPassword, checkPassword, parseLocal, localMs, fmt, parseCsv, csvCell } from './lib.js';
 import { COUNTRIES, isCountry, countryName, normalPhone, phoneCountry, showPhone, zonesOf } from './countries.js';
 import { asCsv, readTable, guessPeople, phoneColumns, statusOf, PEOPLE_COLUMNS } from './files.js';
-import { LATE, fillText } from './core.js';
+import { EARLY, LATE, fillText } from './core.js';
 import { normalIban, showIban } from './giving.js';
 import { MONTHS, birthdayOf, parseBirthday, monthFirst, showBirthday, upcoming } from './birthdays.js';
 import { givingPages } from './giving-pages.js';
@@ -275,7 +275,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
       [await n('SELECT count(*) n FROM people WHERE consent=1'), 'Agreed to messages', '/messages/new'],
       [await n('SELECT count(*) n FROM prayers WHERE answered=0'), 'Open prayer requests', '/community/prayer'],
     ];
-    page(req, res, 'Home', h`${live && h`<section class="live"><div><strong>${live.name}: check-in is open</strong><p>${await n('SELECT coalesce(sum(1+guests),0) n FROM attendance WHERE service_id=?', live.id)} here so far${live.headcount != null && `, ${live.headcount} counted at the door`}</p></div><a class="btn" href="/services/${live.id}">See who’s here</a></section>`}
+    page(req, res, 'Home', h`${live && h`<section class="live"><div><strong>${live.name}: check-in is open</strong><p>${await n('SELECT coalesce(sum(1+guests),0) n FROM attendance WHERE service_id=?', live.id)} here so far${live.headcount != null && `, ${live.headcount} counted at the door`}</p></div><div class="actions"><a class="btn" href="/services/${live.id}">See who’s here</a><a class="btn quiet" href="/services/${live.id}/whatsapp">Send by WhatsApp</a></div></section>`}
       <h1>Home</h1><div class="tiles">${tiles.map(([v, t, u]) => h`<a class="tile" href="${u}"><b>${v}</b><span>${t}</span></a>`)}</div>
       <section><h2>Birthdays in the next two weeks</h2>${table(['Name', 'Date', 'Turns', ''], parties.map((p) => [h`<a href="/people/${p.id}">${p.name}</a>`, p.on === today ? h`<span class="tag">Today</span>` : `${+p.on.slice(8)} ${MONTHS[+p.on.slice(5, 7) - 1]}`, p.turns ?? '–', p.phone ? h`<a target="_blank" rel="noopener noreferrer" href="https://wa.me/${p.phone.slice(1)}?text=${encodeURIComponent(`Happy birthday, ${p.name.split(' ')[0]}!`)}">WhatsApp</a>` : '']), 'None. Add birthdays on people’s pages, or import them.')}</section>
       <section><h2>People at recent services</h2>${attendanceChart(past)}
@@ -401,6 +401,29 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     const r = await db.get('INSERT INTO services(name,starts_at,ends_at) VALUES(?,?,?) RETURNING id', need(text(req.body.name, 80), 'Enter a name.'), t, t + int(req.body.minutes, 15, 1440, 120) * 6e4);
     go(res, `/services/${r.id}`, 'Service added.');
   });
+  // The admin sends these from their own WhatsApp, one person at a time. Nothing is sent from here.
+  const ASK = 'Hi {first_name}! Are you at {church} today? Please confirm you’re here: {link}\n\nEnter your phone number and tap Check in. It’s open until {closes}.';
+  const canAsk = (s) => !s.cancelled && s.ends_at + LATE >= now();
+  app.get('/services/:id/whatsapp', admin, one('services'), async (req, res) => {
+    const s = req.row, t = (ms) => when(req, ms, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    if (!canAsk(s)) return go(res, `/services/${s.id}`, 'Check-in for this service is closed.');
+    const message = req.s.checkin_ask || ASK, link = `https://${req.get('host')}/checkin`, opens = s.starts_at - EARLY;
+    const people = await db.all(`SELECT * FROM people p WHERE status<>'inactive' AND NOT EXISTS(SELECT 1 FROM attendance WHERE service_id=? AND person_id=p.id) ORDER BY lower(name)`, s.id);
+    const fill = (p) => fillText(message, p, req.s).replaceAll('{link}', link).replaceAll('{closes}', t(s.ends_at + LATE));
+    const list = (rows) => h`<ul class="asks">${rows.map((p) => h`<li><a href="/people/${p.id}">${p.name}</a><a class="btn" target="_blank" rel="noopener noreferrer" data-sent="${s.id}-${p.id}" href="https://wa.me/${p.phone.slice(1)}?text=${encodeURIComponent(fill(p))}">WhatsApp</a></li>`)}</ul>`;
+    const reach = people.filter((p) => p.phone), yes = reach.filter((p) => p.consent), no = reach.filter((p) => !p.consent), none = people.filter((p) => !p.phone);
+    page(req, res, 'Send by WhatsApp', h`<p><a href="/services/${s.id}">Back to ${s.name}</a></p><h1>Send by WhatsApp</h1>
+      <p>These people haven’t checked in to ${s.name} on ${when(req, s.starts_at)}. Tap WhatsApp next to a name: the message is ready, and you press send. Reload this page to take off everyone who has checked in since.</p>
+      ${opens > now() && h`<p class="banner">Check-in opens ${when(req, opens)}. Before that, the link says it isn’t open yet.</p>`}
+      <section><h2>To ask (${yes.length})</h2>${yes.length ? list(yes) : h`<p class="empty">Nobody left here.</p>`}</section>
+      ${no.length > 0 && h`<details><summary>No agreement to church messages on record (${no.length})</summary><p>They never agreed, or asked to stop. Only write if you know they’re fine with it.</p>${list(no)}</details>`}
+      ${none.length > 0 && h`<details><summary>No phone number (${none.length})</summary><p>Tap a name to add a number.</p><ul class="asks">${none.map((p) => h`<li><a href="/people/${p.id}">${p.name}</a></li>`)}</ul></details>`}
+      <details><summary>Change the message</summary><form method="post" class="narrow">${field('Message', h`<textarea name="message" rows="6" maxlength="800" required>${raw('\n')}${message}</textarea>`, 'Filled in for you: {first_name}, {name}, {church}, {link} and {closes}, the time check-in closes.')}<button>Save message</button></form></details>`);
+  });
+  app.post('/services/:id/whatsapp', admin, one('services'), async (req, res) => {
+    const m = need(text(req.body.message, 800), 'Write a message.'); need(m.includes('{link}'), 'Keep {link} in the message, so people can check in.');
+    await db.set('checkin_ask', m); go(res, `/services/${req.row.id}/whatsapp`, 'Message saved.');
+  });
   app.get('/services/:id', admin, one('services'), async (req, res) => {
     const s = req.row, who = await db.all('SELECT p.id,p.name,p.phone,a.* FROM attendance a JOIN people p ON p.id=a.person_id WHERE a.service_id=? ORDER BY a.at DESC', s.id);
     const total = who.reduce((n, a) => n + 1 + a.guests, 0);
@@ -409,7 +432,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     const name = (x) => h`<a href="/people/${x.id}">${x.name}</a>${x.first_time ? h` <span class="tag">First time</span>` : ''}`, time = (x) => when(req, x.at, { hour: 'numeric', minute: '2-digit' });
     const remove = (x) => h`<form method="post" action="/services/${s.id}/remove" data-confirm="Take ${x.name} off the list for this service?"><input type="hidden" name="person" value="${x.id}"><button class="link danger">Remove</button></form>`;
     page(req, res, s.name, h`<div class="head"><div><h1>${s.name}</h1><p>${when(req, s.starts_at)} to ${when(req, s.ends_at, { hour: 'numeric', minute: '2-digit' })}${s.cancelled ? ', cancelled' : ''}</p></div>
-      ${s.ends_at > now() && h`<form method="post" action="/services/${s.id}/cancel"><button class="quiet">${s.cancelled ? 'Restore service' : 'Cancel service'}</button></form>`}</div>
+      <div class="actions">${canAsk(s) && h`<a class="btn" href="/services/${s.id}/whatsapp">Send by WhatsApp</a>`}${s.ends_at > now() && h`<form method="post" action="/services/${s.id}/cancel"><button class="quiet">${s.cancelled ? 'Restore service' : 'Cancel service'}</button></form>`}</div></div>
       <div class="tiles"><div class="tile"><b>${total}</b><span>Checked in, with guests</span></div><div class="tile"><b>${who.filter((a) => a.first_time).length}</b><span>First-timers</span></div><div class="tile"><b>${s.headcount ?? '–'}</b><span>Counted at the door</span></div>
       ${s.headcount != null && h`<div class="tile"><b>${Math.max(0, s.headcount - total)}</b><span>Didn’t check in</span></div>`}</div>
       ${table(['Name', 'Time', 'With them', 'How', ''], who.map((x) => [name(x), x.method === 'admin' ? '–' : time(x), x.guests, how[x.method], remove(x)]), 'Nobody has checked in yet.')}
