@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import QRCode from 'qrcode';
 import { h, raw } from './lib.js';
 import { field, input, check, table, sitePage } from './views.js';
@@ -10,7 +9,6 @@ const VALUES = [['Faith', 'Trusting God in every season, not just the easy ones.
   ['Family', 'A church built to feel like home, not just a service you attend.'], ['Friendship', 'Relationships that outlast a season and go the distance.'],
   ['Flock', 'Shepherding one another, and being shepherded in return.'], ['Fight', 'Contending together in prayer for what matters most.'],
   ['Feed', 'Feeding people — spiritually, and practically, in our city.'], ['Fear', 'A right, healthy reverence for God that shapes how we live.']];
-const FIRST_FLYER = readFileSync(new URL('../public/f8/flyer.jpg', import.meta.url));
 const day = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(Date.parse(d));
 /** Text on the accent colour is dark, so the colour itself must be light enough. */
 const light = (c) => (0.299 * parseInt(c.slice(1, 3), 16) + 0.587 * parseInt(c.slice(3, 5), 16) + 0.114 * parseInt(c.slice(5, 7), 16)) / 255 >= 0.45;
@@ -85,7 +83,8 @@ export function sitePages(app, { db, page, go, need, text, when, now, admin, any
   });
   app.get('/flyer', async (req, res) => {
     const f = await db.get('SELECT image FROM flyer');
-    res.set('Cache-Control', req.query.v ? 'public, max-age=86400' : 'no-store').type('image/jpeg').send(f ? Buffer.from(f.image) : FIRST_FLYER);
+    if (!f) return res.redirect(302, '/f8/flyer.jpg'); // the one the app starts with
+    res.set('Cache-Control', req.query.v ? 'public, max-age=86400' : 'no-store').type('image/jpeg').send(Buffer.from(f.image));
   });
 
   // ---------- What admins can change ----------

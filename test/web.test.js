@@ -265,6 +265,7 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const on = (await guest('/whats-on')).body; assert.match(on, /Open night/); assert.doesNotMatch(on, /Team only/); assert.match(on, /Bible Study/);
   assert.equal((await admin('/site/sermons', { title: 'T', speaker: 'S', day: '2026-12-01', link: 'https://evil.example/x' })).status, 400);
   await admin('/site/sermons', { title: 'New <sermon>', speaker: 'S', day: '2026-12-01', link: 'https://open.spotify.com/episode/6g2WNasYKAFbjoh3X7PJoF?si=1' }); assert.match((await guest('/watch')).body, /New &#60;sermon&#62;[^]*data-video="https:\/\/open\.spotify\.com\/embed\/episode\/6g2WNasYKAFbjoh3X7PJoF"/);
+  assert.equal((await guest('/flyer')).to, '/f8/flyer.jpg');
   const jpgUrl = `data:image/jpeg;base64,${JPG.toString('base64')}`; assert.equal((await admin('/site/flyer', { accent: '#111111', flyer: jpgUrl })).status, 400); assert.equal((await admin('/site/flyer', { accent: 'red;}', flyer: '' })).status, 400);
   await admin('/site/flyer', { accent: '#55cc99', flyer: jpgUrl }); assert.ok((await guest('/flyer')).bytes.equals(JPG)); assert.match((await guest('/home')).body, /--main:#55cc99/);
   // Pledges: members see only their own, and gifts count towards them.
