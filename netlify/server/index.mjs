@@ -12,8 +12,16 @@ if (!baseUrl) throw new Error('Set BASE_URL to the address of this site.');
 const db = openDb(getDatabase().pool);
 await db.init();
 
+// Photos and videos stay in the EU. Every call must name the same region.
+const store = () => getStore({ name: 'community', region: 'eu-central-1' });
+const files = {
+  set: async (key, b) => { await store().set(key, new Blob([b])); },
+  get: async (key) => { const b = await store().get(key, { type: 'arrayBuffer' }); return b && Buffer.from(b); },
+  del: (key) => store().delete(key),
+};
+
 const core = makeCore(db, {
-  senders: makeSenders(), baseUrl,
+  senders: makeSenders(), baseUrl, files,
   // Tells netlify/functions/tick.mjs when to wake this server next.
   onNextDue: (due) => getStore('schedule').setJSON('next', { due }),
 });

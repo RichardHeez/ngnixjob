@@ -1,6 +1,7 @@
 import { token } from './db.js';
 import { sha } from './lib.js';
 import { reference, showIban } from './giving.js';
+import { memoryFiles, sweepMedia } from './media.js';
 import { celebratedOn } from './birthdays.js';
 import { dayNumber, fromLocal, localMs } from './lib.js';
 
@@ -12,7 +13,7 @@ export const fillText = (text, person, s) => text.replaceAll('{first_name}', per
   .replaceAll('{name}', person.name).replaceAll('{church}', s.church_name)
   .replaceAll('{giving_reference}', reference(person.id)).replaceAll('{iban}', showIban(s.iban));
 
-export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue = async () => {} }) {
+export function makeCore(db, { senders = {}, files = memoryFiles(), baseUrl, now = Date.now, onNextDue = async () => {} }) {
   /** Between back-to-back services, people count towards the one already running. */
   const currentService = () => db.get(
     `SELECT * FROM services WHERE cancelled=0 AND starts_at-?::bigint<=? AND ends_at>=?
@@ -243,6 +244,7 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
     await processEnded();
     const daily = [await greetBirthdays(), await remindDevotional()].filter(Boolean);
     while (await sendDue() === 100);
+    await sweepMedia(db, files, now()).catch((e) => console.error('Could not remove old files:', e));
     const { due } = await db.get(`SELECT least((SELECT min(send_at) FROM messages WHERE status='queued'),
       (SELECT min(sent_at)+?::bigint FROM messages WHERE status='sending'),
       (SELECT min(ends_at)+1000 FROM services WHERE processed=0 AND cancelled=0), ?::bigint) AS due`, STUCK + 1000, daily.length ? Math.min(...daily) : null);
@@ -256,5 +258,5 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
     return running;
   }
 
-  return { db, currentService, checkIn, joinMeeting, queue, addPerson, importPeople, optOut, planServices, startSundays, tick, now, baseUrl, senders };
+  return { db, currentService, checkIn, joinMeeting, queue, addPerson, importPeople, optOut, planServices, startSundays, tick, now, baseUrl, senders, files };
 }

@@ -53,9 +53,13 @@ for (const [i, [name, duties]] of [['Usher', 'Welcome people at the door.\nHelp 
 }
 await db.run('INSERT INTO events(slug,title,details,place,starts_at) VALUES(?,?,?,?,?)', 'demo-night', 'Night of worship', 'An evening of music and prayer.\nBring a friend.', 'Main hall', real + 9 * DAY);
 await db.run('INSERT INTO schedules(name,weekday,time,minutes) VALUES(?,?,?,?)', 'Midweek prayer', 3, '18:30', 90);
+for (const [i, name, about, joining] of [[3, 'Young families', 'Playdates, advice and prayer for parents.', 1], [6, 'Running club', 'We run on Saturday mornings. All speeds welcome.', 1], [8, 'Marriage course', 'A closed group for couples on the course.', 2]]) {
+  const g = (await db.get('INSERT INTO groups(name,about,joining,owner_id,head_id) VALUES(?,?,?,?,?) RETURNING id', name, about, joining, people[i].id, people[i].id)).id;
+  for (const p of people.slice(i, i + 4 + i)) await db.run('INSERT INTO group_members VALUES(?,?)', g, p.id);
+}
 for (const [i, body, group] of [[3, 'Thank you to everyone who helped at the food table on Sunday. We served 62 families!', null], [11, 'Please pray for my mother. She has surgery on Thursday.', null], [2, 'Who can bring drinks on Wednesday?', 4]]) {
   const { id } = await db.get('INSERT INTO posts(group_id,person_id,body,created_at) VALUES(?,?,?,?) RETURNING id', group, people[i].id, body, real - (4 - i % 3) * 36e5);
-  for (const p of people.slice(20, 23 + i)) await db.run('INSERT INTO likes(post_id,person_id) VALUES(?,?)', id, p.id);
+  for (const [k, p] of people.slice(20, 23 + i).entries()) await db.run('INSERT INTO likes(post_id,person_id,emoji) VALUES(?,?,?)', id, p.id, ['❤️', '🙏', '👍'][k % 3]);
   await db.run('INSERT INTO comments(post_id,person_id,body,created_at) VALUES(?,?,?,?)', id, people[5].id, 'Count me in.', real - 36e5);
 }
 for (const [i, p] of people.entries()) if (i % 2) await db.run('UPDATE people SET birthday=?, birth_year=? WHERE id=?', new Date(real + (i * 6 - 5) * DAY).toISOString().slice(5, 10), 1955 + i, p.id);

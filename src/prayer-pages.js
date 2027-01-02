@@ -2,7 +2,7 @@ import { h, raw } from './lib.js';
 import { field, input, select, check, table } from './views.js';
 
 /** The row of links at the top of every community page. */
-export const areas = (req, current) => h`<nav class="tabs areas" aria-label="Community">${[['/community', 'Posts'], ['/community/devotionals', 'Devotional'], ['/community/journal', 'My journal'], ['/community/prayer', 'Prayer'], req.me.person_id && ['/community/pledges', 'My pledges']].filter(Boolean)
+export const areas = (req, current) => h`<nav class="tabs areas" aria-label="Community">${[['/community', 'Posts'], ['/community/groups', 'Groups'], ['/community/devotionals', 'Devotional'], ['/community/journal', 'My journal'], ['/community/prayer', 'Prayer'], req.me.person_id && ['/community/pledges', 'My pledges']].filter(Boolean)
   .map(([url, name]) => h`<a href="${url}"${name === current && raw(' aria-current="page"')}>${name}</a>`)}</nav>`;
 
 /** Prayer requests live inside the community, so members need their personal link. */

@@ -22,22 +22,70 @@ $$('input[data-into]', (i) => i.addEventListener('change', async () => {
   to.value = sheet ? `base64:${(await dataUrl(i.files[0])).split(',')[1]}` : decode(buf);
   to.closest('.field').hidden = sheet;
 }));
-// Photos are made smaller on the phone first. This also removes the location stored inside them.
-$$('input[data-photo]', (i) => {
-  const out = i.form.elements.photo, button = i.form.querySelector('button');
-  i.addEventListener('change', async () => {
-    out.value = '';
-    if (!i.files[0]) return;
-    button.disabled = true;
+// Photos and videos upload as soon as they are chosen, in parts, so a big video gets through.
+const PART = 2 * 1024 * 1024, waitFor = (el, ok, ms) => new Promise((yes, no) => { el.addEventListener(ok, yes, { once: true }); el.addEventListener('error', no, { once: true }); setTimeout(no, ms); });
+const shrink = (src, w, h, max, q) => {
+  const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height); return c;
+};
+const post = async (url, body, type) => {
+  for (let tries = 0; ; tries++) {
     try {
-      const img = await createImageBitmap(i.files[0]), k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-      out.value = c.toDataURL('image/jpeg', 0.8);
-    } catch { i.value = ''; alert('This photo can’t be opened. Try another one.'); }
-    button.disabled = false;
+      const r = await fetch(url, { method: 'POST', body, headers: type ? { 'Content-Type': type } : {} }), j = await r.json().catch(() => null);
+      if (r.ok && j) return j;
+      if (r.status < 500) throw Object.assign(new Error(j?.error ?? 'The upload failed. Reload the page and try again.'), { final: true });
+      throw new Error('The upload failed. Check your connection and try again.');
+    } catch (e) { if (e.final || tries === 3) throw e.final ? e : new Error('The upload failed. Check your connection and try again.'); await new Promise((ok) => setTimeout(ok, 1000 * 2 ** tries)); }
+  }
+};
+// Redrawing a photo makes it smaller and also removes the location stored inside it.
+async function photoFile(file) {
+  let img; try { img = await createImageBitmap(file); } catch { throw new Error('This photo can’t be opened. Try another one.'); }
+  const c = shrink(img, img.width, img.height, 1600, 0.8);
+  return { kind: 'photo', blob: await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8)), poster: shrink(c, c.width, c.height, 200).toDataURL('image/jpeg', 0.7) };
+}
+async function videoFile(file) {
+  if (file.size > 100 * 1024 * 1024) throw new Error('This video is bigger than 100 MB. Make it shorter, or share a YouTube link.');
+  const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: URL.createObjectURL(file) });
+  try {
+    try { await waitFor(v, 'loadedmetadata', 15000); } catch { throw new Error('This video can’t be played here. Save it as MP4 and try again.'); }
+    if (!Number.isFinite(v.duration)) throw new Error('This video can’t be used here. Save it as MP4 and try again.');
+    if (v.duration >= 31) throw new Error(`This video is ${Math.round(v.duration)} seconds long. The most is 30 seconds. Trim it and try again.`);
+    let poster = '';
+    try { const seen = waitFor(v, 'seeked', 5000); v.currentTime = Math.min(0.5, v.duration / 2 || 0); await seen; poster = shrink(v, v.videoWidth, v.videoHeight, 800).toDataURL('image/jpeg', 0.7); } catch { /* it just has no preview picture */ }
+    return { kind: 'video', blob: file, poster, seconds: v.duration };
+  } finally { URL.revokeObjectURL(v.src); }
+}
+$$('input[data-media]', (i) => {
+  const form = i.form, out = form.elements.media, box = form.querySelector('.uploads'), button = form.querySelector('button:not([type])'), max = +i.dataset.media;
+  let busy = 0; const items = new Set();
+  const update = () => { out.value = [...items].map((x) => x.id).filter(Boolean).sort((a, b) => a - b).join(','); button.disabled = busy > 0; };
+  // After "Back", the browser can restore the old list of files while its pictures are gone.
+  addEventListener('pageshow', () => { if (!items.size) out.value = ''; });
+  const add = async (file) => {
+    const item = { id: null }, row = document.createElement('div'), pic = document.createElement('img'), say = document.createElement('span'), x = Object.assign(document.createElement('button'), { type: 'button', className: 'link danger', textContent: 'Remove' });
+    pic.alt = ''; pic.hidden = true; say.textContent = 'Getting ready…'; row.append(pic, say, x); box.append(row); items.add(item);
+    x.addEventListener('click', () => { items.delete(item); row.remove(); update(); });
+    busy++; update();
+    try {
+      const f = await (file.type.startsWith('video/') ? videoFile(file) : photoFile(file));
+      if (f.poster) { pic.src = f.poster; pic.hidden = false; }
+      const { id } = await post('/community/media', new URLSearchParams({ kind: f.kind, size: f.blob.size, poster: f.kind === 'video' ? f.poster : '', seconds: f.seconds ?? '' }));
+      for (let n = 0; n * PART < f.blob.size && items.has(item); n++) {
+        say.textContent = `Uploading ${Math.round(n * PART / f.blob.size * 100)}%`;
+        await post(`/community/media/${id}/${n}`, f.blob.slice(n * PART, (n + 1) * PART), 'application/octet-stream');
+      }
+      item.id = id; say.textContent = f.kind === 'video' ? 'Video ready' : 'Photo ready';
+    } catch (e) { items.delete(item); say.textContent = e.message; say.className = 'bad'; }
+    busy--; update();
+  };
+  i.addEventListener('change', async () => {
+    const files = [...i.files]; i.value = '';
+    if (items.size + files.length > max) alert(`You can add up to ${max} photos or videos at a time.`);
+    for (const f of files.slice(0, max - items.size)) await add(f);
   });
 });
+$$('[data-emoji]', (b) => b.addEventListener('click', () => { const t = b.form.querySelector('textarea'); t.setRangeText(b.dataset.emoji, t.selectionStart, t.selectionEnd, 'end'); t.focus(); }));
 $$('.chart', (c) => {
   const tip = c.querySelector('.tip');
   const show = (g) => {

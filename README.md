@@ -62,8 +62,10 @@ Someone is flagged after missing the chosen number of weeks in a row. Services w
 
 ## Community
 
-A private feed with posts, photos, comments and likes, for the whole church or one group. Members join with a personal link: create it on their page, or send everyone theirs with `{community_link}` in an announcement. A phone number alone never signs anyone in. Admins can pin, delete and handle reports. Setting a person to Inactive closes their access.
+A private feed with posts, photos, videos, comments and emoji reactions, for the whole church or one group. Members join with a personal link: create it on their page, or send everyone theirs with `{community_link}` in an announcement. A phone number alone never signs anyone in. Admins can pin, delete and handle reports. Setting a person to Inactive closes their access.
 
+- **Groups and communities:** members can start their own. Anyone in the church can join a community; for a group, people ask and the owner decides. The owner can edit it, remove people, and pin or delete its posts. They are ordinary groups, so admins see them all under **Groups**. Groups made by admins stay closed unless you change **How members join**.
+- **Photos and videos** are kept in Netlify Blobs in Frankfurt (`src/media.js`), up to 6 per post, 30 seconds and 100 MB per video, and are only served to people who can see the post. Videos are not converted, so MP4 is the safest format. Deleting a post deletes its files.
 - **Prayer:** a request goes to the admins only, unless the person shares it with everyone. They can hide their name from other members. Requests can be marked as answered.
 - **Devotional:** the whole church follows one topic a week. An admin opens **Plan the weeks**, picks a ready topic (`src/topics.js`) or types their own, and can add an intro video. Each day has a passage, text, question and prayer, and a place to talk about it. Days can be prepared ahead; members see each one on its date. Videos are links: YouTube and Vimeo play in the page. An optional daily reminder goes to people who agreed to messages.
 - **My journal:** private notes, under a devotional or on their own. No page shows them to anyone else, including admins. They are stored as plain text in the database, so whoever manages the database could read them.

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { PART } from '../src/media.js';
 import { makeApp } from '../src/app.js';
 import { reference } from '../src/giving.js';
 import { SUN, setup } from './helpers.js';
@@ -11,10 +12,18 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   await new Promise((r) => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const client = () => { const jar = {}; return async (path, form, headers = {}) => {
-    const r = await fetch(base + path, { method: form ? 'POST' : 'GET', body: form && new URLSearchParams(form), redirect: 'manual', headers: { cookie: Object.entries(jar).map((x) => x.join('=')).join('; '), ...headers } });
+    const r = await fetch(base + path, { method: form ? 'POST' : 'GET', body: Buffer.isBuffer(form) ? form : form && new URLSearchParams(form), redirect: 'manual', headers: { cookie: Object.entries(jar).map((x) => x.join('=')).join('; '), ...(Buffer.isBuffer(form) ? { 'content-type': 'application/octet-stream' } : {}), ...headers } });
     r.headers.getSetCookie().forEach((x) => { const [k, v] = x.split(';')[0].split('='); if (v) jar[k] = v; else delete jar[k]; });
-    return { status: r.status, to: r.headers.get('location'), body: await r.text() };
+    const bytes = Buffer.from(await r.arrayBuffer());
+    return { status: r.status, to: r.headers.get('location'), range: r.headers.get('content-range'), type: r.headers.get('content-type'), bytes, body: bytes.toString() };
   }; };
+  const JPG = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(40, 7)]);
+  /** Uploads a file the way the page does, and returns its id. */
+  const up = async (as, file, form = { kind: 'photo' }) => {
+    const { id } = JSON.parse((await as('/community/media', { size: file.length, ...form })).body);
+    for (let i = 0; i * PART < file.length; i++) assert.equal((await as(`/community/media/${id}/${i}`, file.subarray(i * PART, (i + 1) * PART))).status, 200);
+    return id;
+  };
   const admin = client(), leader = client(), guest = client();
   const acct = { church: 'Grace', country: 'GH', name: 'Ad', email: 'a@x.org', password: 'long-password' };
   assert.equal((await admin('/setup', acct)).to, '/settings');
@@ -130,16 +139,15 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const used = await join(member, kofi); await join(other, friend);
   assert.match((await guest(used, {})).body, /has been used/);
   assert.equal((await member('/people')).to, '/login'); assert.equal((await member('/followups')).to, '/login');
-  const cellId = cell.split('/').pop(), jpg = `data:image/jpeg;base64,${Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 1]).toString('base64')}`;
-  await member('/community', { body: 'Hello <i>all</i> https://a.be/x', group: '', photo: jpg });
+  const cellId = cell.split('/').pop();
+  await member('/community', { body: 'Hello <i>all</i> https://a.be/x', group: '', media: String(await up(member, JPG)) });
   const choir = (await db.get(`SELECT id FROM groups WHERE name='Choir'`)).id;
-  await member('/community', { body: 'Choir only', group: String(choir), photo: '' });
+  await member('/community', { body: 'Choir only', group: String(choir), media: String(await up(member, JPG)) });
   assert.equal((await other('/community', { body: 'x', group: String(choir) })).status, 400);
-  assert.equal((await member('/community', { body: 'x', photo: Buffer.from('<svg>').toString('base64') })).status, 400);
   const wall = (await other('/community')).body; assert.match(wall, /&#60;i&#62;all/); assert.match(wall, /href="https:\/\/a\.be\/x"/); assert.doesNotMatch(wall, /Choir only/);
-  assert.equal((await other('/community/2')).status, 404); assert.equal((await other('/community/2/photo')).status, 404); assert.equal((await member('/community/2')).status, 200);
-  assert.equal((await other('/community/1/photo')).status, 200); assert.equal((await guest('/community/1/photo')).to, '/community/login');
-  await other('/community/1/like', {}); await other('/community/1/comments', { body: 'Amen' }); assert.match((await member('/community')).body, /Like \(1\)[^]*1 comment</);
+  assert.equal((await other('/community/2')).status, 404); assert.equal((await other(`/community/media/${await db.get('SELECT id FROM media WHERE post_id=2').then((m) => m.id)}`)).status, 404); assert.equal((await member('/community/2')).status, 200);
+  assert.equal((await other(`/community/media/${await db.get('SELECT id FROM media WHERE post_id=1').then((m) => m.id)}`)).status, 200); assert.equal((await guest(`/community/media/${await db.get('SELECT id FROM media WHERE post_id=1').then((m) => m.id)}`)).to, '/community/login');
+  await other('/community/1/like', {}); await other('/community/1/comments', { body: 'Amen' }); assert.match((await member('/community')).body, /aria-label="Like, 1"[^]*1 comment</);
   assert.equal((await other('/community/1/delete', {})).status, 403); assert.equal((await member('/community/1/comments/1/delete', {})).status, 403); assert.equal((await other('/community/1/pin', {})).status, 403);
   await other('/community/1/report', {}); assert.match((await admin('/community?show=reported')).body, /Reported \(1\)/);
   await admin('/community/1/pin', {}); assert.match((await leader(`/community?group=${cellId}`)).body, /No posts yet/); assert.equal((await treasurer('/community')).status, 200);
@@ -207,6 +215,45 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   await admin('/community/weeks/reminder', { on: '1', hour: '6', channel: 'sms' }); assert.equal((await db.settings()).devotional_hour, '6'); await admin('/community/weeks/reminder', { hour: '6', channel: 'sms' });
   await admin(`${kUrl}/delete`, {}); assert.match((await asAma('/community/journal')).body, /In the storm[^]*Secret thought two/); await admin(`${wkUrl}/delete`, {});
   c.t = real;
+  // Videos: in parts, 30 seconds at most, and any piece on request.
+  const vid = Buffer.alloc(PART + 1000, 5); vid.write('ftyp', 4, 'latin1'); vid[PART + 3] = 9;
+  const V = { kind: 'video', seconds: '30.4' }, start = (as, f) => as('/community/media', f);
+  assert.match((await start(kofiPhone, { ...V, size: 99, seconds: '31' })).body, /30 seconds/); assert.equal((await start(kofiPhone, { kind: 'video', size: 99 })).status, 400); assert.equal((await start(kofiPhone, { ...V, size: 2e8 })).status, 400);
+  const bad = JSON.parse((await start(kofiPhone, { ...V, size: 44 })).body).id; assert.equal((await kofiPhone(`/community/media/${bad}/0`, Buffer.alloc(44, 60))).status, 400); // not a video
+  assert.equal((await kofiPhone('/community', { body: 'x', media: String(bad) })).status, 400); assert.equal((await kofiPhone('/community', { body: '', media: '' })).status, 400);
+  const v1 = await up(kofiPhone, vid, V); assert.equal((await asAma(`/community/media/${v1}`)).status, 404); // not posted yet
+  assert.equal((await asAma('/community', { body: 'stolen', media: String(v1) })).status, 400); assert.equal((await db.all(`SELECT 1 FROM posts WHERE body='stolen'`)).length, 0);
+  const vPost = async () => (await db.get('SELECT post_id FROM media WHERE id=?', v1)).post_id;
+  // A member's own community and group.
+  const made = async (as, f) => (await as('/community/groups', { about: '', ...f })).to, runUrl = await made(kofiPhone, { name: 'Runners', joining: '1' }), run = runUrl.match(/\d+$/)[0];
+  assert.equal((await kofiPhone('/community/groups', { name: 'runners', joining: '1' })).status, 400); assert.equal((await leader('/community/groups', { name: 'L', joining: '1' })).status, 403);
+  await kofiPhone('/community', { body: 'First run', group: run, media: String(v1) });
+  assert.equal((await asAma(`/community/media/${v1}`)).status, 404); assert.equal((await asAma(`/community/${await vPost()}`)).status, 404); // she hasn't joined
+  assert.match((await asAma('/community/groups')).body, /Runners/); assert.doesNotMatch((await asAma(runUrl)).body, /Remove|Owner/); assert.equal((await asAma(`${runUrl}/join`, {})).to, `/community?group=${run}`);
+  const piece = await amaPhone(`/community/media/${v1}`, undefined, { cookie: 'mid=ama-session', range: `bytes=${PART - 2}-${PART + 3}` });
+  assert.equal(piece.status, 206); assert.equal(piece.type, 'video/mp4'); assert.equal(piece.range, `bytes ${PART - 2}-${PART + 3}/${vid.length}`); assert.deepEqual([...piece.bytes], [5, 5, 5, 5, 5, 9]);
+  assert.ok((await asAma(`/community/media/${v1}`)).bytes.equals(vid)); assert.equal((await amaPhone(`/community/media/${v1}`, undefined, { range: 'bytes=99999999-', cookie: 'mid=ama-session' })).status, 416);
+  // One reaction each: change it, then take it back. Comments have them too.
+  const vp = await vPost(), rx = async () => (await db.all('SELECT emoji FROM likes WHERE post_id=?', vp)).map((r) => r.emoji);
+  await asAma(`/community/${vp}/like`, { emoji: '🙏' }); await asAma(`/community/${vp}/like`, { emoji: '❤️' }); assert.deepEqual(await rx(), ['❤️']); assert.match((await kofiPhone(`/community/${vp}`)).body, /aria-label="Love, 1"/);
+  await asAma(`/community/${vp}/like`, { emoji: '❤️' }); assert.deepEqual(await rx(), []); await asAma(`/community/${vp}/like`, { emoji: '<b>' }); assert.deepEqual(await rx(), ['👍']);
+  await asAma(`/community/${vp}/comments`, { body: 'Yes 🎉' }); const cm = (await db.get('SELECT id FROM comments WHERE post_id=?', vp)).id; await kofiPhone(`/community/${vp}/comments/${cm}/like`, { emoji: '😂' }); assert.match((await asAma(`/community/${vp}`)).body, /Yes 🎉[^]*aria-label="Funny, 1"/);
+  // Only the owner and admins manage it, and only their own group.
+  for (const [u, f] of [['', { name: 'Mine', joining: '1' }], ['/delete', {}], [`/members/${kofi}/remove`, {}]]) assert.equal((await asAma(runUrl + u, f)).status, 403);
+  await asAma('/community', { body: 'Spam', group: run }); const spam = (await db.get(`SELECT id FROM posts WHERE body='Spam'`)).id; await asAma('/community', { body: 'Whole church' }); const wide = (await db.get(`SELECT id FROM posts WHERE body='Whole church'`)).id;
+  assert.equal((await kofiPhone(`/community/${wide}/delete`, {})).status, 403); assert.equal((await kofiPhone(`/community/${wide}/pin`, {})).status, 403); assert.equal((await asAma(`/community/${spam}/pin`, {})).status, 403);
+  await kofiPhone(`/community/${spam}/delete`, {}); assert.equal((await asAma(`/community/${spam}`)).status, 404);
+  await kofiPhone(`${runUrl}/members/${ama}/remove`, {}); assert.equal((await asAma(`/community/${vp}`)).status, 404);
+  const askUrl = await made(kofiPhone, { name: 'Couples', joining: '2' }); await asAma(`${askUrl}/join`, {}); assert.match((await asAma(askUrl)).body, /Cancel my request/); assert.doesNotMatch((await asAma('/community')).body, /group=\d+">Couples/);
+  assert.equal((await asAma(`${askUrl}/requests/${ama}/yes`, {})).status, 403); assert.match((await kofiPhone('/community/groups')).body, /1 waiting to join/);
+  await kofiPhone(`${askUrl}/requests/${ama}/yes`, {}); assert.match((await asAma(askUrl)).body, /Members[^]*Kofi/);
+  // Groups made by admins stay closed and hidden unless an admin opens them.
+  const shut = (await db.get('SELECT id FROM groups WHERE joining=0 AND NOT EXISTS(SELECT 1 FROM group_members WHERE group_id=groups.id AND person_id=?)', ama)).id;
+  assert.equal((await asAma(`/community/groups/${shut}`)).status, 404); assert.equal((await asAma(`/community/groups/${shut}/join`, {})).status, 404);
+  // Deleting a group removes its files from the store.
+  const { key } = await db.get('SELECT key FROM media WHERE id=?', v1); assert.ok(core.files.m.has(`${key}/1`));
+  await kofiPhone(`${runUrl}/delete`, {}); await core.tick(); assert.ok(![...core.files.m.keys()].some((k) => k.startsWith(key))); assert.equal(await db.get('SELECT 1 FROM media WHERE id=?', v1), undefined);
+  await db.run('DELETE FROM groups WHERE name=?', 'Couples');
   // Pledges: members see only their own, and gifts count towards them.
   const drv = (await treasurer('/giving/pledges', { name: 'Building fund', goal: '1000', details: '', due: '' })).to, drvId = drv.match(/\d+$/)[0];
   assert.equal((await treasurer('/giving/pledges', { name: 'building FUND' })).status, 400); assert.equal((await leader(drv)).status, 403);

@@ -29,7 +29,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(async (req, res, next) => {
-    res.set({ 'Content-Security-Policy': "default-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+    res.set({ 'Content-Security-Policy': "default-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
     next();
   });
@@ -54,7 +54,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   /** Send what is due once this response is finished. */
   const kick = (res) => background(new Promise((ok) => { res.on('close', ok); }).then(core.tick));
   app.use((req, res, next) => {
-    if (req.method === 'POST' && req.user?.role === 'admin' && /^\/(messages|services|settings|people|events)/.test(req.path) && req.path !== '/messages/preview') kick(res);
+    if (req.method === 'POST' && req.user?.role === 'admin' && /^\/(messages|services|settings|people|events|groups)/.test(req.path) && req.path !== '/messages/preview') kick(res);
     next();
   });
 

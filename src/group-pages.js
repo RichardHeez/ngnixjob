@@ -1,3 +1,5 @@
+import { dropMedia } from './media.js';
+import { JOINING } from './social-pages.js';
 import QRCode from 'qrcode';
 import { h, raw, localMs } from './lib.js';
 import { field, input, select, table } from './views.js';
@@ -94,12 +96,13 @@ export function groupPages(app, { db, core, only, page, go, need, text, int }) {
   const groupFields = async (g) => [field('Name', input('name', g.name, 'required maxlength="80"')), field('Type', select('kind', KINDS, g.kind)),
     personField(g.head ? `${g.head} #${g.head_id}` : '', 'Group head', 'Choose from your people.'),
     field('Account that manages it', select('leader_id', [['', 'Admins only'], ...(await db.all(`SELECT id,name FROM users WHERE role<>'treasurer' ORDER BY name`)).map((u) => [u.id, u.name])], g.leader_id), 'Usually the head’s own account. It can see members’ names and phone numbers, record meetings, and gets their follow-ups.'),
-    field('When it meets', input('meets', g.meets, 'maxlength="100" placeholder="Wednesdays at 19:30"')), field('Where', input('place', g.place, 'maxlength="150"'))];
+    field('When it meets', input('meets', g.meets, 'maxlength="100" placeholder="Wednesdays at 19:30"')), field('Where', input('place', g.place, 'maxlength="150"')),
+    field('What it is about', h`<textarea name="about" rows="2" maxlength="500">${g.about}</textarea>`, 'Shown in the community.'), field('How members join', select('joining', JOINING, g.joining ?? 0))];
   const readGroup = async (req) => {
     const b = req.body, name = need(text(b.name, 80).replaceAll(';', ','), 'Enter a name.');
     need(!await db.get('SELECT 1 FROM groups WHERE lower(name)=lower(?) AND id<>?', name, num(req)), 'That group already exists.');
     const user = await db.get(`SELECT id FROM users WHERE id=? AND role<>'treasurer'`, int(b.leader_id, 0, 1e9));
-    return [name, b.kind === 'cell' ? 'cell' : 'group', (await personOf(req))?.id ?? null, user?.id ?? null, text(b.meets, 100), text(b.place, 150)];
+    return [name, b.kind === 'cell' ? 'cell' : 'group', (await personOf(req))?.id ?? null, user?.id ?? null, text(b.meets, 100), text(b.place, 150), text(b.about, 500), int(b.joining, 0, 2, 0)];
   };
   // The head is always a member too.
   const join = (groupId, personId) => personId && db.run('INSERT INTO group_members VALUES(?,?) ON CONFLICT DO NOTHING', groupId, personId);
@@ -114,7 +117,7 @@ export function groupPages(app, { db, core, only, page, go, need, text, int }) {
   app.get('/groups/new', admin, async (req, res) => page(req, res, 'Add group', h`<h1>Add group</h1>${(await names()).list}<form method="post" class="narrow">${await groupFields({ name: '', kind: 'cell', meets: '', place: '' })}<button>Add group</button></form>`));
   app.post('/groups/new', admin, async (req, res) => {
     const g = await readGroup(req);
-    const id = await db.tx(async () => { const made = await db.get('INSERT INTO groups(name,kind,head_id,leader_id,meets,place) VALUES(?,?,?,?,?,?) RETURNING id', ...g); await join(made.id, g[2]); return made.id; });
+    const id = await db.tx(async () => { const made = await db.get('INSERT INTO groups(name,kind,head_id,leader_id,meets,place,about,joining) VALUES(?,?,?,?,?,?,?,?) RETURNING id', ...g); await join(made.id, g[2]); return made.id; });
     go(res, `/groups/${id}`, 'Group added. Now add its members.');
   });
   const teachingOptions = async () => [['', 'None'], ...(await db.all('SELECT id,title,day FROM teachings ORDER BY day DESC, id DESC LIMIT 100')).map((t) => [t.id, `${t.title} (${showDay(t.day)})`])];
@@ -134,10 +137,10 @@ export function groupPages(app, { db, core, only, page, go, need, text, int }) {
   });
   app.post('/groups/:id', admin, mine, async (req, res) => {
     const g = await readGroup(req);
-    await db.tx(async () => { await db.run('UPDATE groups SET name=?,kind=?,head_id=?,leader_id=?,meets=?,place=? WHERE id=?', ...g, req.group.id); await join(req.group.id, g[2]); });
+    await db.tx(async () => { await db.run('UPDATE groups SET name=?,kind=?,head_id=?,leader_id=?,meets=?,place=?,about=?,joining=? WHERE id=?', ...g, req.group.id); await join(req.group.id, g[2]); });
     go(res, `/groups/${req.group.id}`, 'Saved.');
   });
-  app.post('/groups/:id/delete', admin, mine, async (req, res) => { await db.run('DELETE FROM groups WHERE id=?', req.group.id); go(res, '/groups', 'Group deleted.'); });
+  app.post('/groups/:id/delete', admin, mine, async (req, res) => { await dropMedia(db, 'group_id=?', req.group.id); await db.run('DELETE FROM groups WHERE id=?', req.group.id); go(res, '/groups', 'Group deleted.'); });
   app.post('/groups/:id/members', admin, mine, async (req, res) => { const p = need(await personOf(req), 'Choose a person.'); await join(req.group.id, p.id); go(res, `/groups/${req.group.id}`, `${p.name} added.`); });
   app.post('/groups/:id/members/:person/delete', admin, mine, async (req, res) => {
     need(num(req, 'person') !== req.group.head_id, 'This person is the group head. Choose another head first.');

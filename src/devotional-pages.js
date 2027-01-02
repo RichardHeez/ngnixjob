@@ -23,7 +23,7 @@ export function embedOf(link) {
   return null;
 }
 /** Nothing is fetched from the video site until someone presses play. */
-const video = (link, label) => { const src = embedOf(link); return h`<p class="video"><a class="btn" href="${link}" target="_blank" rel="noopener noreferrer"${src && h` data-video="${src}"`}>${label}</a></p>`; };
+export const video = (link, label) => { const src = embedOf(link); return h`<p class="video"><a class="btn" href="${link}" target="_blank" rel="noopener noreferrer"${src && h` data-video="${src}"`}>${label}</a></p>`; };
 const bible = (passage) => h`<a href="https://www.biblegateway.com/passage/?search=${encodeURIComponent(passage)}" target="_blank" rel="noopener noreferrer">Read ${passage}</a>`;
 
 /** The devotional the whole church follows, its discussion, and everyone's private journal. */
