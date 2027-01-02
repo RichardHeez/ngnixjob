@@ -1,3 +1,5 @@
+import { embedOf, mondayOf } from '../src/devotional-pages.js';
+import { TOPICS } from '../src/topics.js';
 import { parseBirthday, monthFirst, upcoming } from '../src/birthdays.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,4 +85,12 @@ test('birthdays are read in the ways other apps write them', () => {
   assert.equal(b('29/02'), '/02-29'); assert.equal(b('03/25/1990', true), '1990/03-25');
   assert.equal(monthFirst(['03/04/1990', '03/25/1990']), true); assert.equal(monthFirst(['25/03/1990', '03/04/1990']), false);
   assert.deepEqual(upcoming([{ birthday: '02-29', birth_year: 2000 }, { birthday: '01-02', birth_year: null }], '2026-12-30', 90).map((p) => [p.on, p.turns]), [['2027-01-02', null], ['2027-02-28', 27]]);
+});
+test('devotional weeks: Mondays, video links and complete ready topics', () => {
+  assert.deepEqual(['2026-12-28', '2027-01-02', '2027-01-03', '2027-01-04'].map(mondayOf), ['2026-12-28', '2026-12-28', '2026-12-28', '2027-01-04']);
+  const yt = 'https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1';
+  for (const u of ['https://youtu.be/abcdefghijk?si=x', 'https://www.youtube.com/watch?v=abcdefghijk&t=3', 'https://m.youtube.com/shorts/abcdefghijk', 'https://youtube.com/live/abcdefghijk']) assert.equal(embedOf(u), yt);
+  assert.equal(embedOf('https://vimeo.com/123/ab12'), 'https://player.vimeo.com/video/123?autoplay=1&h=ab12');
+  for (const u of ['https://evil.com/watch?v=abcdefghijk', 'https://youtube.com.evil.com/embed/abcdefghijk', 'https://youtube.com/@church', 'x']) assert.equal(embedOf(u), null);
+  for (const x of TOPICS) assert.ok(x.topic && x.intro && x.days.length === 7 && x.days.every((d) => d.length === 5 && d.every(Boolean)), x.topic);
 });

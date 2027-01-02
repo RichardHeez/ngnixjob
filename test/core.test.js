@@ -90,3 +90,13 @@ test('birthday wishes go out once, at 9:00, only when switched on', async (t) =>
   assert.deepEqual((await sent()).map((m) => m.body.slice(0, 18)), ['Happy birthday, P0']); assert.equal(c.due, SUN + DAY);
   c.t = SUN + DAY; await core.tick(); assert.equal((await sent()).length, 2);
 });
+test('the devotional reminder goes out once a day, only when there is one', async (t) => {
+  const { c, db, core } = await setup(t), sent = async () => (await db.all(`SELECT body FROM messages WHERE kind='devotional'`)).map((m) => m.body);
+  await core.addPerson({ name: 'Ama X', phone: '+32470000001', consent: true }); await core.addPerson({ name: 'No', phone: '+32470000002' });
+  await db.run(`INSERT INTO devotionals(day,title,scripture) VALUES('2026-11-01','Hope','Rom 15:13'),('2026-11-03','Late','')`);
+  await db.set('devotional_on', '1'); await db.set('devotional_channel', 'sms');
+  c.t = SUN - 3 * 36e5; await core.tick(); assert.equal(c.due, SUN - 2 * 36e5); assert.equal((await sent()).length, 0);
+  c.t = SUN - 2 * 36e5; await core.tick(); await core.tick(); assert.deepEqual(await sent(), [`Hi Ama, today's devotional is Hope (Rom 15:13). Read it with us: http://x/community/devotionals`]); assert.equal(c.due, SUN + 22 * 36e5);
+  c.t = SUN + DAY; await core.tick(); assert.equal((await sent()).length, 1); // nothing was written for that day
+  c.t = SUN + 2 * DAY + 4 * 36e5; await core.tick(); assert.equal((await sent()).length, 1); // too late in the day
+});

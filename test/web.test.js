@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { makeApp } from '../src/app.js';
 import { reference } from '../src/giving.js';
@@ -176,6 +177,36 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const d1 = (await admin('/community/devotionals/new', dv)).to, d2 = (await admin('/community/devotionals/new', { ...dv, title: 'Tomorrow', day: '2027-01-01' })).to;
   assert.match((await kofiPhone(d1)).body, /Watch or listen/); assert.equal((await kofiPhone(d2)).status, 404); assert.doesNotMatch((await kofiPhone('/community/devotionals')).body, /Tomorrow/);
   assert.match((await admin(`/messages/new?devotional=${d1.match(/\d+$/)[0]}`)).body, /devotional is ready: Hope/);
+  // The week's topic: ready texts fill the empty days, and only admins plan.
+  const wk = (x) => admin('/community/weeks', { day: '2026-11-18', ready: '2', topic: '', video: '', ...x });
+  assert.equal((await wk({ video: 'javascript:alert(1)' })).status, 400); assert.equal((await wk({ ready: '' })).status, 400);
+  assert.equal((await leader('/community/weeks')).status, 403); assert.equal((await leader('/community/weeks', { day: '2026-11-18', ready: '1' })).status, 403);
+  const wkUrl = (await wk({ video: 'https://youtu.be/abcdefghijk' })).to; assert.equal((await wk({})).status, 400);
+  assert.deepEqual(await db.get('SELECT min(day) AS a, max(day) AS b, count(*) AS n FROM devotionals WHERE day>=? AND day<?', '2026-11-16', '2026-11-30'), { a: '2026-11-16', b: '2026-11-22', n: 7 });
+  const real = c.t, future = (await db.get('SELECT id FROM devotionals WHERE day=?', '2026-11-19')).id; assert.equal((await kofiPhone(`/community/devotionals/${future}`)).status, 404);
+  assert.equal((await kofiPhone(`/community/devotionals/${future}/talk`, { body: 'x' })).status, 404);
+  c.t = Date.UTC(2026, 10, 17, 10);
+  const amaPhone = client(); await db.run('INSERT INTO member_sessions VALUES(?,?,?)', createHash('sha256').update('ama-session').digest('hex'), ama, c.t + 9e9);
+  const asAma = (p, f) => amaPhone(p, f, { cookie: 'mid=ama-session' }), kDev = (await db.get('SELECT id FROM devotionals WHERE day=?', '2026-11-17')).id, kUrl = `/community/devotionals/${kDev}`;
+  const tue = (await asAma('/community/devotionals')).body;
+  assert.match(tue, /Peace in hard times[^]*data-video="https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghijk[^]*In the storm/); assert.match((await asAma('/community')).body, /Read today’s/);
+  // The journal belongs to its writer only.
+  await asAma(`${kUrl}/journal`, { notice: 'Secret thought', act: '', prayer: 'Help me' }); await asAma(`${kUrl}/journal`, { notice: 'Secret thought two', act: '', prayer: '' });
+  await asAma('/community/journal', { title: 'Free', notice: 'Own words' });
+  assert.equal((await db.get('SELECT count(*) AS n FROM journal')).n, 2); const jr = (await db.get('SELECT id FROM journal WHERE devotional_id=?', kDev)).id;
+  assert.match((await asAma('/community/journal')).body, /Secret thought two/); assert.match((await asAma('/community/journal/download')).body, /In the storm[^]*Secret thought two[^]*Own words/);
+  for (const other of [admin, leader]) for (const u of [kUrl, '/community/journal', '/community/journal/download', `/people/${ama}`, '/community/devotionals']) { const r = await other(u); if (other === admin) assert.equal(r.status, 200); assert.doesNotMatch(r.body, /Secret thought/); }
+  assert.match((await leader(kUrl)).body, /My journal/);
+  assert.equal((await admin(`/community/journal/${jr}`, { notice: 'changed' })).status, 400); await admin(`/community/journal/${jr}/delete`, {}); assert.equal((await db.get('SELECT notice FROM journal WHERE id=?', jr)).notice, 'Secret thought two');
+  // Reading, the run of days and the discussion.
+  assert.match((await asAma(kUrl)).body, /1 person has read this/); assert.match((await asAma(kUrl)).body, /You’ve read 1 day\./);
+  await asAma(`/community/devotionals/${kDev - 1}/read`, {}); assert.match((await asAma(kUrl)).body, /You’ve read 2 days in a row/);
+  await asAma(`${kUrl}/talk`, { body: 'He was in <b>my</b> boat' }); const tk = (await db.get('SELECT id FROM devotional_comments')).id;
+  assert.match((await leader(kUrl)).body, /He was in (?!<b>)\S+my/); assert.equal((await leader(`${kUrl}/talk/${tk}/delete`, {})).status, 403);
+  assert.match((await admin(wkUrl)).body, /In the storm<\/a><\/td><td>1<\/td><td>1/); await admin(`${kUrl}/talk/${tk}/delete`, {}); assert.equal((await db.all('SELECT id FROM devotional_comments')).length, 0);
+  await admin('/community/weeks/reminder', { on: '1', hour: '6', channel: 'sms' }); assert.equal((await db.settings()).devotional_hour, '6'); await admin('/community/weeks/reminder', { hour: '6', channel: 'sms' });
+  await admin(`${kUrl}/delete`, {}); assert.match((await asAma('/community/journal')).body, /In the storm[^]*Secret thought two/); await admin(`${wkUrl}/delete`, {});
+  c.t = real;
   // Pledges: members see only their own, and gifts count towards them.
   const drv = (await treasurer('/giving/pledges', { name: 'Building fund', goal: '1000', details: '', due: '' })).to, drvId = drv.match(/\d+$/)[0];
   assert.equal((await treasurer('/giving/pledges', { name: 'building FUND' })).status, 400); assert.equal((await leader(drv)).status, 403);

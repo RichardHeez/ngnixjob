@@ -1,19 +1,12 @@
-import { h, raw, localMs } from './lib.js';
+import { h, raw } from './lib.js';
 import { field, input, select, check, table } from './views.js';
-import { parseDay } from './giving.js';
-
-const showDay = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(Date.parse(d));
 
 /** The row of links at the top of every community page. */
-export const areas = (req, current) => h`<nav class="tabs areas" aria-label="Community">${[['/community', 'Posts'], ['/community/prayer', 'Prayer'], ['/community/devotionals', 'Devotionals'], req.me.person_id && ['/community/pledges', 'My pledges']].filter(Boolean)
+export const areas = (req, current) => h`<nav class="tabs areas" aria-label="Community">${[['/community', 'Posts'], ['/community/devotionals', 'Devotional'], ['/community/journal', 'My journal'], ['/community/prayer', 'Prayer'], req.me.person_id && ['/community/pledges', 'My pledges']].filter(Boolean)
   .map(([url, name]) => h`<a href="${url}"${name === current && raw(' aria-current="page"')}>${name}</a>`)}</nav>`;
 
-/** Prayer requests and devotionals. Both live inside the community, so members need their personal link. */
+/** Prayer requests live inside the community, so members need their personal link. */
 export function prayerPages(app, { db, viewer, page, go, need, text, int, limit, who, when, now, linked }) {
-  const today = (req) => new Date(localMs(now(), req.s.timezone)).toISOString().slice(0, 10);
-  const boss = (req, res, next) => (req.me.admin ? next() : res.status(403).send('Only admins can do this.'));
-
-  // ---------- Prayer ----------
   const mine = (me, x) => (me.person_id ? x.person_id === me.person_id : x.user_id === me.user_id);
   const LIST = `SELECT x.*, coalesce(p.name,u.name,'Former team member') AS author, (SELECT count(*) FROM prayed WHERE prayer_id=x.id) AS n,
     EXISTS(SELECT 1 FROM prayed WHERE prayer_id=x.id AND coalesce(person_id,0)=? AND coalesce(user_id,0)=?) AS done
@@ -49,26 +42,6 @@ export function prayerPages(app, { db, viewer, page, go, need, text, int, limit,
   app.post('/community/prayer/:id/delete', viewer, prayer, own, async (req, res) => { await db.run('DELETE FROM prayers WHERE id=?', req.prayer.id); go(res, '/community/prayer', 'Request deleted.'); });
   /** For the person's page, which only admins open. */
   const prayersOf = async (req, p) => { const rows = await db.all('SELECT * FROM prayers WHERE person_id=? ORDER BY id DESC LIMIT 20', p.id); return h`<section><h2>Prayer requests</h2>${table(['Date', 'Request', 'Status'], rows.map((x) => [when(req, x.created_at, { day: 'numeric', month: 'short', year: 'numeric' }), x.body, x.answered ? 'Answered' : 'Open']), 'None yet.')}</section>`; };
-
-  // ---------- Devotionals ----------
-  const linkOf = (v) => { const s = text(v, 500); if (!s) return ''; const u = URL.parse(s); return need(u && /^https?:$/.test(u.protocol) && u.href, 'The link must start with https://'); };
-  const read = (req) => { const b = req.body, body = text(b.body, 20000), link = linkOf(b.link); need(body || link, 'Write the devotional or add a link.'); return [need(parseDay(b.day), 'Choose a date.'), need(text(b.title, 120), 'Enter a title.'), text(b.scripture, 200), body, link]; };
-  const form = (d) => h`<form method="post" class="narrow">${field('Title', input('title', d.title, 'required maxlength="120"'))}${field('Bible passage', input('scripture', d.scripture, 'maxlength="200" placeholder="John 15:1-8"'))}${field('Show from', input('day', d.day, 'type="date" required'), 'Choose a later date to prepare it in advance.')}
-    ${field('Text', h`<textarea name="body" rows="10" maxlength="20000">${raw('\n')}${d.body}</textarea>`)}${field('Sermon link (optional)', input('link', d.link, 'type="url" maxlength="500" placeholder="https://"'), 'YouTube, Spotify, SoundCloud or any other audio or video page.')}<button>Save</button></form>`;
-  const show = (req, d) => h`<article class="post"><p class="by"><b><a href="/community/devotionals/${d.id}">${d.title}</a></b>${d.day > today(req) && h` <span class="tag">Not shown yet</span>`}<span class="muted">${showDay(d.day)}${d.scripture && `, ${d.scripture}`}</span></p>${d.body && h`<p class="pre">${linked(d.body)}</p>`}${d.link && h`<p><a class="btn" href="${d.link}" target="_blank" rel="noopener noreferrer">Watch or listen</a></p>`}</article>`;
-  app.get('/community/devotionals', viewer, async (req, res) => {
-    const rows = await db.all('SELECT * FROM devotionals WHERE ?::int=1 OR day<=? ORDER BY day DESC, id DESC LIMIT 100', req.me.admin ? 1 : 0, today(req));
-    const now = rows.find((d) => d.day <= today(req)), rest = rows.filter((d) => d !== now);
-    page(req, res, 'Devotionals', h`<div class="feed"><h1>Community</h1>${areas(req, 'Devotionals')}${req.me.admin && h`<p><a class="btn quiet" href="/community/devotionals/new">Add devotional</a></p>`}
-      ${now ? show(req, now) : h`<p class="empty">No devotionals yet.</p>`}${rest.length > 0 && h`<section><h2>All devotionals</h2><ul class="reports">${rest.map((d) => h`<li><a href="/community/devotionals/${d.id}">${d.title}</a><span>${showDay(d.day)}${d.day > today(req) && ', not shown yet'}${d.link && ', with sermon link'}</span></li>`)}</ul></section>`}</div>`);
-  });
-  app.get('/community/devotionals/new', viewer, boss, (req, res) => page(req, res, 'Add devotional', h`<h1>Add devotional</h1>${form({ title: '', scripture: '', day: today(req), body: '', link: '' })}`));
-  app.post('/community/devotionals/new', viewer, boss, async (req, res) => go(res, `/community/devotionals/${(await db.get('INSERT INTO devotionals(day,title,scripture,body,link) VALUES(?,?,?,?,?) RETURNING id', ...read(req))).id}`, 'Devotional saved.'));
-  const one = async (req, res, next) => { req.row = await db.get('SELECT * FROM devotionals WHERE id=? AND (?::int=1 OR day<=?)', int(req.params.id, 0, 1e9), req.me.admin ? 1 : 0, today(req)); req.row ? next() : res.status(404).send('Not found.'); };
-  app.get('/community/devotionals/:id', viewer, one, (req, res) => { const d = req.row; page(req, res, d.title, h`<div class="feed"><p><a href="/community/devotionals">All devotionals</a></p>${show(req, d)}
-    ${req.me.admin && h`<p><a class="btn quiet" href="/messages/new?devotional=${d.id}">Announce it</a></p><details><summary>Edit devotional</summary>${form(d)}<form method="post" action="/community/devotionals/${d.id}/delete" data-confirm="Delete this devotional?"><button class="link danger">Delete devotional</button></form></details>`}</div>`); });
-  app.post('/community/devotionals/:id', viewer, boss, one, async (req, res) => { await db.run('UPDATE devotionals SET day=?,title=?,scripture=?,body=?,link=? WHERE id=?', ...read(req), req.row.id); go(res, `/community/devotionals/${req.row.id}`, 'Saved.'); });
-  app.post('/community/devotionals/:id/delete', viewer, boss, one, async (req, res) => { await db.run('DELETE FROM devotionals WHERE id=?', req.row.id); go(res, '/community/devotionals', 'Devotional deleted.'); });
 
   return { prayersOf };
 }

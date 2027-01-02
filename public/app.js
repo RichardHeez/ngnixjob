@@ -51,3 +51,10 @@ $$('.chart', (c) => {
     g.addEventListener('pointerleave', () => { tip.hidden = true; }); g.addEventListener('blur', () => { tip.hidden = true; });
   });
 });
+// Videos load only when someone presses play.
+$$('a[data-video]', (a) => a.addEventListener('click', (e) => {
+  e.preventDefault();
+  const f = document.createElement('iframe');
+  Object.assign(f, { title: a.textContent, allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin', src: a.dataset.video });
+  a.replaceWith(f);
+}));

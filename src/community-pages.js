@@ -2,6 +2,7 @@ import { token } from './db.js';
 import { h, raw, sha } from './lib.js';
 import { field, input, select } from './views.js';
 import { areas, prayerPages } from './prayer-pages.js';
+import { devotionalPages } from './devotional-pages.js';
 import { myPledges } from './pledge-pages.js';
 
 const DAY = 864e5, SHOW = 20, MAX_PHOTO = 1.5e6;
@@ -70,6 +71,7 @@ export function communityPages(app, { db, core, page, pub, go, need, text, int, 
   // These come first: /community/:id below would catch their addresses.
   const who = (req) => `who:${req.me.person_id ?? ''}|${req.me.user_id ?? ''}`;
   const { prayersOf } = prayerPages(app, { db, viewer, page, go, need, text, int, limit, who, when, now, linked });
+  const { todayCard } = devotionalPages(app, { db, core, viewer, page, go, need, text, int, limit, who, when, now, linked, background });
   myPledges(app, { db, viewer, page, go, need, int, now });
 
   // ---------- Posts ----------
@@ -95,7 +97,7 @@ export function communityPages(app, { db, core, page, pub, go, need, text, int, 
     const pinned = before || reported ? [] : await list(me, `${where} AND x.pinned=1 ORDER BY x.id DESC LIMIT 5`, ...args);
     const waiting = me.admin ? (await db.get('SELECT (SELECT count(*) FROM posts WHERE reported=1)+(SELECT count(*) FROM comments WHERE reported=1) AS n')).n : 0;
     const here = `/community${group ? `?group=${group.id}` : reported ? '?show=reported' : ''}`, tab = (url, name, on) => h`<a href="${url}"${on && raw(' aria-current="page"')}>${name}</a>`;
-    page(req, res, 'Community', h`<div class="feed"><h1>Community</h1>${areas(req, 'Posts')}<nav class="tabs" aria-label="Groups">${tab('/community', 'All', !group && !reported)}${me.groups.map((g) => tab(`/community?group=${g.id}`, g.name, group === g))}${me.admin && tab('/community?show=reported', `Reported (${waiting})`, reported)}</nav>
+    page(req, res, 'Community', h`<div class="feed"><h1>Community</h1>${areas(req, 'Posts')}${!before && !reported && !group && await todayCard(req)}<nav class="tabs" aria-label="Groups">${tab('/community', 'All', !group && !reported)}${me.groups.map((g) => tab(`/community?group=${g.id}`, g.name, group === g))}${me.admin && tab('/community?show=reported', `Reported (${waiting})`, reported)}</nav>
       ${!reported && !before && h`<section><form method="post" action="/community">${field('Share something', h`<textarea name="body" rows="3" maxlength="5000" placeholder="News, a thank-you, a testimony"></textarea>`)}
         ${field('Who can see it', select('group', [['', 'Whole church'], ...me.groups.map((g) => [g.id, g.name])], group?.id))}${field('Photo (optional)', h`<input type="file" accept="image/*" data-photo><input type="hidden" name="photo">`)}<button>Post</button></form></section>`}
       ${[...pinned, ...rows.slice(0, SHOW)].map((x) => card(req, x, `${here}#p${x.id}`))}${!pinned.length && !rows.length && h`<p class="empty">${reported ? 'Nothing has been reported.' : 'No posts yet. Write the first one.'}</p>`}

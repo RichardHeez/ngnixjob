@@ -61,6 +61,12 @@ for (const [i, body, group] of [[3, 'Thank you to everyone who helped at the foo
 for (const [i, p] of people.entries()) if (i % 2) await db.run('UPDATE people SET birthday=?, birth_year=? WHERE id=?', new Date(real + (i * 6 - 5) * DAY).toISOString().slice(5, 10), 1955 + i, p.id);
 for (const [i, body, shared, anon] of [[4, 'Please pray for my job interview on Friday.', 1, 0], [9, 'Pray for peace in our family.', 1, 1], [15, 'I would like to talk with a pastor.', 0, 0]]) await db.run('INSERT INTO prayers(person_id,body,shared,anonymous,created_at) VALUES(?,?,?,?,?)', people[i].id, body, shared, anon, real - i * 36e5);
 await db.run('INSERT INTO devotionals(day,title,scripture,body,link) VALUES(?,?,?,?,?)', isoDay(0), 'Peace that stays', 'John 14:27', 'Jesus gives a peace that does not depend on the day we are having.\n\nWhere do you need it today?', 'https://example.com/sermon');
+const { TOPICS } = await import('../src/topics.js'), monday = new Date(Date.parse(isoDay(0)) - ((new Date(isoDay(0)).getUTCDay() + 6) % 7) * DAY);
+await db.run('INSERT INTO weeks(monday,topic,scripture,intro,video) VALUES(?,?,?,?,?)', monday.toISOString().slice(0, 10), TOPICS[2].topic, TOPICS[2].scripture, TOPICS[2].intro, 'https://youtu.be/aaaaaaaaaaa');
+for (const [i, [title, scripture, body, question, prayer]] of TOPICS[2].days.entries()) { const d = new Date(+monday + i * DAY).toISOString().slice(0, 10); if (d !== isoDay(0)) await db.run('INSERT INTO devotionals(day,title,scripture,body,question,prayer) VALUES(?,?,?,?,?,?)', d, title, scripture, body, question, prayer); }
+await db.run('UPDATE devotionals SET question=?, prayer=? WHERE day=?', 'Where do you need his peace today?', 'Jesus, I receive your peace today. Amen.', isoDay(0));
+for (const p of people.slice(0, 14)) await db.run('INSERT INTO devotional_reads(devotional_id,person_id) SELECT id,? FROM devotionals WHERE day<=?', p.id, isoDay(0));
+await db.run('INSERT INTO devotional_comments(devotional_id,person_id,body,created_at) SELECT id,?,?,? FROM devotionals WHERE day=?', people[4].id, 'I needed this before my exam today.', real - 36e5, isoDay(0));
 const fund = (await db.get('INSERT INTO drives(name,details,goal) VALUES(?,?,?) RETURNING id', 'Building fund', 'A new roof for the main hall.', 1000000)).id;
 for (const p of people.slice(0, 6)) await db.run('INSERT INTO pledges VALUES(?,?,?,?)', fund, p.id, 50000, real);
 const day = (n) => new Date(real - n * DAY).toISOString().slice(0, 10);

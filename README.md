@@ -65,7 +65,8 @@ Someone is flagged after missing the chosen number of weeks in a row. Services w
 A private feed with posts, photos, comments and likes, for the whole church or one group. Members join with a personal link: create it on their page, or send everyone theirs with `{community_link}` in an announcement. A phone number alone never signs anyone in. Admins can pin, delete and handle reports. Setting a person to Inactive closes their access.
 
 - **Prayer:** a request goes to the admins only, unless the person shares it with everyone. They can hide their name from other members. Requests can be marked as answered.
-- **Devotionals:** admins write them, with a link to an audio or video sermon if there is one, and can prepare them for a later date.
+- **Devotional:** the whole church follows one topic a week. An admin opens **Plan the weeks**, picks a ready topic (`src/topics.js`) or types their own, and can add an intro video. Each day has a passage, text, question and prayer, and a place to talk about it. Days can be prepared ahead; members see each one on its date. Videos are links: YouTube and Vimeo play in the page. An optional daily reminder goes to people who agreed to messages.
+- **My journal:** private notes, under a devotional or on their own. No page shows them to anyone else, including admins. They are stored as plain text in the database, so whoever manages the database could read them.
 
 ## Birthdays
 

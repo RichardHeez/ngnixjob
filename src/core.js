@@ -189,6 +189,21 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
     }
   }
 
+  /** Reminds people of the day's devotional, once, at the hour the admin chose. Returns when to look again. */
+  async function remindDevotional() {
+    const s = await db.settings();
+    if (s.devotional_on !== '1') return null;
+    const local = localMs(now(), s.timezone), today = Math.floor(local / DAY), hour = (local % DAY) / 36e5, at = (d) => fromLocal(d * DAY + s.devotional_hour * 36e5, s.timezone);
+    if (hour < +s.devotional_hour) return at(today);
+    const day = new Date(local).toISOString().slice(0, 10), d = await db.get('SELECT * FROM devotionals WHERE day=? ORDER BY id LIMIT 1', day);
+    // A reminder that is hours late is no use, for example when it was only just switched on.
+    if (d && hour < +s.devotional_hour + 2 && await db.run(`INSERT INTO settings VALUES('devotional_day',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE settings.value<>excluded.value`, day)) {
+      const title = d.title + (d.scripture && ` (${d.scripture})`);
+      await queue(await db.all(`SELECT * FROM people WHERE status<>'inactive'`), { kind: 'devotional', channel: s.devotional_channel, subject: `Today: ${d.title}`, body: `Hi {first_name}, today's devotional is ${title}. Read it with us: ${baseUrl}/community/devotionals` });
+    }
+    return at(today + 1);
+  }
+
   /** Sends birthday wishes once a day, from 9:00. Returns when to look again. */
   async function greetBirthdays() {
     const s = await db.settings();
@@ -226,11 +241,11 @@ export function makeCore(db, { senders = {}, baseUrl, now = Date.now, onNextDue 
     await db.run(`UPDATE messages SET status='failed', error='The app stopped while sending. It may or may not have been sent.' WHERE status='sending' AND sent_at<?`, now() - STUCK);
     await planServices();
     await processEnded();
-    const birthdays = await greetBirthdays();
+    const daily = [await greetBirthdays(), await remindDevotional()].filter(Boolean);
     while (await sendDue() === 100);
     const { due } = await db.get(`SELECT least((SELECT min(send_at) FROM messages WHERE status='queued'),
       (SELECT min(sent_at)+?::bigint FROM messages WHERE status='sending'),
-      (SELECT min(ends_at)+1000 FROM services WHERE processed=0 AND cancelled=0), ?::bigint) AS due`, STUCK + 1000, birthdays);
+      (SELECT min(ends_at)+1000 FROM services WHERE processed=0 AND cancelled=0), ?::bigint) AS due`, STUCK + 1000, daily.length ? Math.min(...daily) : null);
     await onNextDue(due);
   }
   let running = null, again = false;

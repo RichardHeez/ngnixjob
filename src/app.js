@@ -29,7 +29,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(async (req, res, next) => {
-    res.set({ 'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+    res.set({ 'Content-Security-Policy': "default-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
     next();
   });
