@@ -1,0 +1,2149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>F8 Church</title>
+<meta name="description" content="F8 Church is a community chasing Jesus together in Merksem, Antwerp. Join us on Sundays, 12:30 – 14:45.">
+<meta property="og:title" content="F8 Church, Antwerp"><meta property="og:description" content="Find your faith, find your people. Sundays 12:30 – 14:45 in Merksem."><meta name="theme-color" content="#0a0a0c">
+<link rel="icon" href="media/icon.png"><link rel="apple-touch-icon" href="media/icon.png">
+<style>
+  @font-face{font-family:"Archivo Black";src:url(fonts/archivo-black.woff2) format("woff2");font-display:swap}
+  @font-face{font-family:Manrope;src:url(fonts/manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
+  @font-face{font-family:"IBM Plex Mono";src:url(fonts/plex-mono.woff2) format("woff2");font-weight:500;font-display:swap}
+  @font-face{font-family:Fraunces;src:url(fonts/fraunces-italic.woff2) format("woff2");font-weight:100 900;font-style:italic;font-display:swap}
+  :root{
+    --ink:#0a0a0c;
+    --ink-2:#131316;
+    --steel:#232327;
+    --line: rgba(245,243,238,0.12);
+    --off:#f5f3ee;
+    --off-dim: rgba(245,243,238,0.62);
+    --ember:#ff5a36;
+    --ember-dim: rgba(255,90,54,0.14);
+    --amber:#ffb648;
+    --scripture-red:#ff2d2d;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  section[id], .hero{ scroll-margin-top:96px;}
+  body{
+    background:var(--ink);
+    color:var(--off);
+    font-family:'Manrope', sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important; scroll-behavior:auto !important;}
+  }
+  h1,h2,h3{font-family:'Archivo Black', sans-serif; font-weight:400; text-transform:uppercase; line-height:0.98; letter-spacing:-0.01em;}
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px; letter-spacing:0.18em; text-transform:uppercase;
+    color:var(--ember); display:flex; align-items:center; gap:10px;
+  }
+  .eyebrow::before{content:""; width:22px; height:1px; background:var(--ember); display:inline-block;}
+  a{color:inherit; text-decoration:none;}
+  .wrap{max-width:1180px; margin:0 auto; padding:0 32px;}
+  img{max-width:100%; display:block;}
+
+  /* ---------- NAV ---------- */
+  header{
+    position:fixed; top:0; left:0; right:0; z-index:100;
+    padding:22px 0;
+    transition:background .35s ease, padding .35s ease, border-color .35s ease;
+    border-bottom:1px solid transparent;
+  }
+  header.solid{ background:rgba(10,10,12,0.92); backdrop-filter:blur(10px); padding:14px 0; border-color:var(--line);}
+  nav{display:flex; align-items:center; justify-content:space-between; position:relative;}
+  .logo{font-family:'Archivo Black', sans-serif; font-size:22px; letter-spacing:0.02em;}
+  .logo span{color:var(--ember);}
+  .logo-mark{ display:block; height:34px; width:auto; filter:invert(1) brightness(1.35); transition:transform .2s ease;}
+  .logo-mark:hover{ transform:translateY(-1px);}
+  footer .logo-mark{ height:40px;}
+  .nav-links{display:flex; gap:34px; font-size:14px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em;}
+  .nav-links a{opacity:0.82; transition:opacity .2s;}
+  .nav-links a:hover{opacity:1;}
+  .nav-dropdown{ position:relative;}
+  .nav-dropdown-trigger{
+    background:none; border:none; font:inherit; color:inherit; opacity:0.82; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px; padding:0; text-transform:uppercase; letter-spacing:0.04em;
+    transition:opacity .2s;
+  }
+  .nav-dropdown-trigger::after{
+    content:""; width:7px; height:7px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
+    transform:rotate(45deg) translateY(-2px); transition:transform .25s ease; margin-top:-2px;
+  }
+  .nav-dropdown:hover .nav-dropdown-trigger,
+  .nav-dropdown:focus-within .nav-dropdown-trigger{ opacity:1;}
+  .nav-dropdown:hover .nav-dropdown-trigger::after,
+  .nav-dropdown:focus-within .nav-dropdown-trigger::after{ transform:rotate(225deg) translateY(2px);}
+  .nav-dropdown-panel{
+    position:absolute; top:calc(100% + 20px); left:50%; transform:translateX(-50%) translateY(-8px);
+    min-width:190px; background:var(--ink-2); border:1px solid var(--line); border-radius:2px;
+    padding:8px; opacity:0; pointer-events:none; transition:opacity .2s ease, transform .2s ease;
+    box-shadow:0 20px 40px rgba(0,0,0,0.4);
+  }
+  .nav-dropdown:hover .nav-dropdown-panel,
+  .nav-dropdown:focus-within .nav-dropdown-panel{
+    opacity:1; pointer-events:auto; transform:translateX(-50%) translateY(0);
+  }
+  .nav-dropdown-panel a{
+    display:block; padding:11px 14px; font-size:13px; font-weight:600; text-transform:none;
+    letter-spacing:normal; opacity:1; color:var(--off-dim); border-radius:2px; transition:background .15s ease, color .15s ease;
+  }
+  .nav-dropdown-panel a:hover{ background:rgba(255,90,54,0.12); color:var(--off);}
+  .nav-cta{
+    background:var(--ember); color:var(--ink); font-weight:800; font-size:13px;
+    text-transform:uppercase; letter-spacing:0.03em; padding:12px 22px; border-radius:2px;
+    transition:transform .2s ease, box-shadow .2s ease;
+  }
+  .nav-ctas{display:flex; gap:10px;}
+  .nav-app{ background:none; color:var(--off); box-shadow:inset 0 0 0 1px rgba(245,243,238,0.35);}
+  .nav-cta{ white-space:nowrap;}
+  @media (min-width:901px) and (max-width:1180px){ .nav-links{ gap:18px; font-size:12.5px;} .nav-cta{ padding:11px 14px; font-size:12px;} }
+  .nav-cta:hover{ transform:translateY(-2px); box-shadow:0 8px 22px rgba(255,90,54,0.35);}
+  .burger{display:none; width:26px; height:20px; position:relative; cursor:pointer; border:none; background:none; z-index:110;}
+  .burger span{position:absolute; left:0; right:0; height:2px; background:var(--off); transition:.3s;}
+  .burger span:nth-child(1){top:0;} .burger span:nth-child(2){top:9px;} .burger span:nth-child(3){top:18px;}
+  .burger.open span:nth-child(1){ top:9px; transform:rotate(45deg);}
+  .burger.open span:nth-child(2){ opacity:0;}
+  .burger.open span:nth-child(3){ top:9px; transform:rotate(-135deg);}
+
+  .mobile-menu{
+    display:none; position:absolute; top:100%; right:0; margin-top:14px;
+    min-width:240px; max-width:calc(100vw - 64px); background:var(--ink-2); border:1px solid var(--line);
+    border-radius:4px; padding:10px; box-shadow:0 24px 48px rgba(0,0,0,0.5);
+    opacity:0; transform:translateY(-10px); transition:opacity .25s ease, transform .25s ease;
+  }
+  .mobile-menu.open{ display:block; opacity:1; transform:translateY(0);}
+  .mobile-menu a{
+    display:block; padding:13px 16px; font-family:'Manrope', sans-serif; font-weight:700; font-size:14.5px;
+    color:var(--off); border-radius:2px; transition:background .15s ease;
+  }
+  .mobile-menu a:hover{ background:rgba(255,90,54,0.12);}
+  .mobile-menu .mm-sub{
+    padding:10px 16px 4px; font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:0.12em;
+    text-transform:uppercase; color:var(--off-dim);
+  }
+  .mobile-menu .mm-divider{ height:1px; background:var(--line); margin:8px 6px;}
+  .mobile-menu .btn{ display:block; text-align:center; margin:10px 6px 4px;}
+
+  /* ---------- HERO ---------- */
+  .hero{
+    position:relative; min-height:100svh; display:flex; align-items:flex-end;
+    padding:180px 0 0;
+    background:
+      radial-gradient(120% 70% at 15% -10%, rgba(255,90,54,0.22), transparent 60%),
+      radial-gradient(90% 60% at 100% 0%, rgba(255,182,72,0.10), transparent 55%),
+      var(--ink);
+    overflow:hidden;
+  }
+  .beam{
+    position:absolute; top:-20%; width:46vw; height:160%;
+    background:linear-gradient(180deg, rgba(255,90,54,0.16), transparent 70%);
+    transform:skewX(-14deg);
+    filter:blur(6px);
+  }
+  .beam.b1{left:8%;}
+  .beam.b2{left:38%; background:linear-gradient(180deg, rgba(255,182,72,0.10), transparent 70%);}
+  .beam.b3{left:70%; background:linear-gradient(180deg, rgba(255,90,54,0.08), transparent 70%);}
+  .hero-logo-wrap{
+    position:absolute; top:0; right:0; height:100%; width:60%;
+    display:flex; align-items:center; justify-content:center;
+    z-index:1; overflow:hidden;
+    -webkit-mask-image:radial-gradient(60% 60% at 65% 50%, black 40%, transparent 78%);
+    mask-image:radial-gradient(60% 60% at 65% 50%, black 40%, transparent 78%);
+  }
+  .hero-logo-wrap img{
+    width:62%; max-width:520px; height:auto;
+    filter:invert(1) brightness(1.4);
+    opacity:0.16;
+    animation: hero-logo-float 9s ease-in-out infinite;
+  }
+  @keyframes hero-logo-float{
+    0%   { transform: translateY(0px) scale(1) rotate(0deg); }
+    50%  { transform: translateY(-22px) scale(1.04) rotate(1.2deg); }
+    100% { transform: translateY(0px) scale(1) rotate(0deg); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .hero-logo-wrap img{ animation:none; }
+  }
+  @media (max-width:900px){
+    .hero-logo-wrap{ width:100%; }
+    .hero-logo-wrap img{ width:78%; opacity:0.12; }
+  }
+  .hero-inner{position:relative; z-index:2; width:100%; padding-bottom:0;}
+  .hero-kicker{ font-family:'IBM Plex Mono', monospace; font-size:13px; letter-spacing:0.2em; color:var(--off-dim); margin-bottom:22px;}
+  .hero h1{ font-size:clamp(52px, 9vw, 128px); max-width:16ch;}
+  .hero h1 em{ font-style:normal; color:var(--ember);}
+  .hero p{ margin-top:26px; max-width:520px; font-size:18px; color:var(--off-dim); line-height:1.6;}
+  .hero-ctas{ display:flex; gap:16px; margin-top:38px; flex-wrap:wrap;}
+  .btn{
+    display:inline-flex; align-items:center; gap:10px; padding:16px 28px;
+    font-weight:800; font-size:14px; text-transform:uppercase; letter-spacing:0.03em;
+    border-radius:2px; transition:transform .2s ease, box-shadow .2s ease, background .2s ease;
+  }
+  .btn-primary{ background:var(--ember); color:var(--ink);}
+  .btn-primary:hover{ transform:translateY(-2px); box-shadow:0 10px 26px rgba(255,90,54,0.35);}
+  .btn-ghost{ border:1px solid var(--line); color:var(--off);}
+  .btn-ghost:hover{ background:rgba(245,243,238,0.06);}
+
+  /* service strip */
+  .service-strip{
+    position:relative; z-index:2; margin-top:70px; border-top:1px solid var(--line);
+    display:grid; grid-template-columns:repeat(4,1fr);
+  }
+  .service-strip > div{ padding:22px 32px; border-right:1px solid var(--line);}
+  .service-strip > div:last-child{border-right:none;}
+  .service-strip .label{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.14em; color:var(--off-dim); text-transform:uppercase;}
+  .service-strip .value{ font-family:'Archivo Black', sans-serif; font-size:20px; margin-top:8px; text-transform:uppercase;}
+
+  /* ---------- SECTION GENERIC ---------- */
+  section{ padding:130px 0; position:relative;}
+  .section-head{ display:flex; justify-content:space-between; align-items:flex-end; gap:40px; margin-bottom:60px; flex-wrap:wrap;}
+  .section-head h2{ font-size:clamp(34px,4.6vw,58px); max-width:11ch; margin-top:16px;}
+  .section-head p{ max-width:360px; color:var(--off-dim); font-size:15px; line-height:1.7; padding-bottom:6px;}
+
+  /* ---------- PLAN VISIT ---------- */
+  .plan{ background:var(--ink-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);}
+  .plan-grid{ display:grid; grid-template-columns:1.1fr 0.9fr; gap:70px; align-items:start;}
+  .plan-steps{ display:flex; flex-direction:column;}
+  .step{ display:flex; gap:24px; padding:28px 0; border-top:1px solid var(--line);}
+  .step:last-child{border-bottom:1px solid var(--line);}
+  .step-num{ font-family:'IBM Plex Mono', monospace; color:var(--ember); font-size:14px; padding-top:4px;}
+  .step h3{ font-size:19px; text-transform:none; font-family:'Manrope'; font-weight:800;}
+  .step p{ color:var(--off-dim); font-size:15px; margin-top:8px; line-height:1.65; max-width:44ch;}
+  .visit-card{ background:var(--ink); border:1px solid var(--line); padding:38px; border-radius:4px;}
+  .visit-card .eyebrow{margin-bottom:20px;}
+  .visit-row{ display:flex; justify-content:space-between; padding:16px 0; border-top:1px solid var(--line); font-size:15px;}
+  .visit-row:first-of-type{border-top:none;}
+  .visit-row span:first-child{color:var(--off-dim);}
+  .visit-row span:last-child{font-weight:700;}
+  .visit-card .btn{ width:100%; justify-content:center; margin-top:26px;}
+
+  /* ---------- ABOUT / 8 F's PIE ---------- */
+  .about{ background:var(--ink-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);}
+  .pie-wrap{ display:flex; justify-content:center; padding:0; overflow:hidden;}
+  .pie-chart{ width:min(1080px,94vw); max-width:none; height:auto; overflow:visible; flex-shrink:0;}
+  @media (max-width:900px){
+    .pie-chart{ width:98vw;}
+  }
+  .pie-ring{ fill:none; stroke:var(--line); stroke-width:1;}
+  .f-slice{ cursor:pointer; transition:transform .45s cubic-bezier(.22,1,.36,1); transform-origin:450px 450px;}
+  .f-slice:hover{ transform:translate(calc(var(--dx) * 20px), calc(var(--dy) * 20px)); z-index:5;}
+  .slice-path{ stroke:var(--ink-2); stroke-width:2; transition:filter .35s ease, opacity .35s ease; opacity:0.86;}
+  .slice-a{ fill:var(--ember);}
+  .slice-b{ fill:var(--amber);}
+  .f-slice:hover .slice-path{ opacity:1; filter:drop-shadow(0 10px 22px rgba(255,90,54,0.45));}
+  .slice-label{
+    font-family:'Archivo Black', sans-serif; font-size:13px; letter-spacing:-0.01em; fill:var(--ink);
+    text-anchor:middle; opacity:1; transform:scale(1) rotate(var(--rot, 0deg));
+    transition:opacity .3s ease, transform .4s cubic-bezier(.22,1,.36,1); pointer-events:none;
+  }
+  .f-slice:hover .slice-label{
+    opacity:1; fill:var(--off);
+    transform:translate(calc(var(--dx) * 23px), calc(var(--dy) * 23px)) scale(1.7) rotate(var(--rot, 0deg));
+    transition:opacity .3s ease, transform .4s cubic-bezier(.22,1,.36,1), fill .35s ease;
+    filter:drop-shadow(0 4px 14px rgba(0,0,0,0.55));
+  }
+  .leader-line{
+    fill:none; stroke:var(--scripture-red); stroke-width:2; stroke-linecap:round; stroke-linejoin:round;
+    opacity:0; transition:opacity .3s ease;
+  }
+  .f-slice:hover .leader-line{ opacity:1;}
+  .verse-fo{ opacity:0; overflow:visible; pointer-events:none; transition:opacity .3s ease .05s;}
+  .f-slice:hover .verse-fo{ opacity:1;}
+  .verse-box{ display:flex; flex-direction:column; gap:9px; font-family:'Manrope', sans-serif;}
+  .verse-ref{
+    font-family:'IBM Plex Mono', monospace; font-size:18px; font-weight:700; letter-spacing:0.04em;
+    color:var(--scripture-red); text-transform:uppercase;
+  }
+  .verse-text{ font-size:19px; line-height:1.5; color:var(--off); font-style:italic;}
+  .pie-center{ fill:var(--ink); stroke:var(--ember); stroke-width:2;}
+  .pie-center-label{ font-family:'Archivo Black', sans-serif; font-size:28px; fill:var(--off); text-anchor:middle;}
+  .pie-center-sub{ font-family:'IBM Plex Mono', monospace; font-size:12px; letter-spacing:0.12em; fill:var(--off-dim); text-anchor:middle; text-transform:uppercase;}
+  @media (prefers-reduced-motion: reduce){
+    .f-slice, .f-slice:hover, .slice-label, .f-slice:hover .slice-label, .leader-line, .f-slice:hover .leader-line, .verse-fo, .f-slice:hover .verse-fo{ transition:none;}
+  }
+
+  /* ---------- PASTORS ---------- */
+  .pastors-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:1px; background:var(--line); border:1px solid var(--line);}
+  .pastor-card{ background:var(--ink); overflow:hidden;}
+  .pastor-photo{ aspect-ratio:4/5; overflow:hidden; position:relative; background:var(--ink-2);}
+  .pastor-photo img{ width:100%; height:100%; object-fit:cover; object-position:center top; filter:grayscale(1) contrast(1.05); transition:filter .4s ease, transform .5s ease;}
+  .pastor-card:hover .pastor-photo img{ filter:grayscale(0) contrast(1.05); transform:scale(1.03);}
+  .pastor-info{ padding:30px 34px 38px;}
+  .pastor-info .tag{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ember); letter-spacing:0.1em; text-transform:uppercase;}
+  .pastor-info h3{ font-size:26px; margin-top:14px; font-family:'Archivo Black';}
+  .pastor-info p{ color:var(--off-dim); font-size:14.5px; margin-top:12px; line-height:1.7; max-width:44ch;}
+  @media (max-width:900px){ .pastors-grid{grid-template-columns:1fr;} }
+
+  /* ---------- STORE ---------- */
+  .store-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); border:1px solid var(--line);}
+  .store-card{ background:var(--ink); transition:background .25s ease;}
+  .store-card:hover{ background:var(--ink-2);}
+  .store-media{
+    aspect-ratio:1/1; position:relative; overflow:hidden;
+    display:flex; align-items:flex-end; padding:14px;
+  }
+  .store-media::after{
+    content:"F8"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-family:'Archivo Black', sans-serif; font-size:15vw; max-font-size:54px; color:rgba(245,243,238,0.10);
+  }
+  .store-a{ background:linear-gradient(150deg, #241a16, var(--ink-2) 70%);}
+  .store-b{ background:linear-gradient(150deg, #241c0f, var(--ink-2) 70%);}
+  .store-c{ background:linear-gradient(150deg, #1b1e24, var(--ink-2) 70%);}
+  .store-d{ background:linear-gradient(150deg, #201824, var(--ink-2) 70%);}
+  .store-tag{
+    background:var(--ember); color:var(--ink); font-family:'IBM Plex Mono', monospace; font-size:10px;
+    letter-spacing:0.1em; text-transform:uppercase; padding:5px 10px; border-radius:2px; position:relative; z-index:1;
+  }
+  .store-info{ padding:22px 22px 26px;}
+  .store-info h3{ font-size:17px; font-family:'Manrope'; font-weight:800; text-transform:none;}
+  .store-info p{ color:var(--off-dim); font-size:13px; margin-top:8px; line-height:1.6; min-height:34px;}
+  .store-row{ display:flex; align-items:center; justify-content:space-between; margin-top:18px;}
+  .store-price{ font-family:'IBM Plex Mono', monospace; font-size:15px; color:var(--off);}
+  .store-row .btn{ padding:9px 18px; font-size:11px;}
+  .store-cta{ text-align:center; margin-top:44px;}
+  @media (max-width:900px){ .store-grid{ grid-template-columns:repeat(2,1fr);} }
+  @media (max-width:520px){ .store-grid{ grid-template-columns:1fr;} }
+
+
+
+  /* Tee + tote product images */
+  #tee-black:checked ~ .tee-media .tee-img-black{ opacity:1;}
+  #tee-white:checked ~ .tee-media .tee-img-white{ opacity:1;}
+  .tee-card:hover #tee-black:checked ~ .tee-media .tee-img-black{ opacity:0;}
+  .tee-card:hover #tee-black:checked ~ .tee-media .tee-img-black-back{ opacity:1;}
+  .tee-card:hover #tee-white:checked ~ .tee-media .tee-img-white{ opacity:0;}
+  .tee-card:hover #tee-white:checked ~ .tee-media .tee-img-white-back{ opacity:1;}
+  .pv-swatch-natural{ background:#e5dcc6;}
+  #tote-natural:checked ~ .tote-media .tote-img{ opacity:1;}
+  #tote-black:checked ~ .tote-media .tote-img-black{ opacity:1;}
+  #tote-natural:checked ~ .tote-media:hover .tote-img{ opacity:0;}
+  #tote-natural:checked ~ .tote-media:hover .tote-img-back{ opacity:1;}
+  #tote-black:checked ~ .tote-media:hover .tote-img-black{ opacity:0;}
+  #tote-black:checked ~ .tote-media:hover .tote-img-black-back{ opacity:1;}
+  #tote-natural:checked ~ .store-info label[for="tote-natural"], #tote-black:checked ~ .store-info label[for="tote-black"]{ outline:2px solid var(--ember); outline-offset:3px;}
+  .tee-media::after, .tote-media::after{ content:none;}
+  #tee-black:checked ~ .store-info label[for="tee-black"], #tee-white:checked ~ .store-info label[for="tee-white"]{ outline:2px solid var(--ember); outline-offset:3px;}
+
+  /* Lookbook */
+  .lookbook{ margin-top:48px;}
+  .lookbook-head{ display:flex; justify-content:space-between; align-items:flex-end; gap:20px; flex-wrap:wrap; margin-bottom:20px;}
+  .lookbook-head p{ color:var(--off-dim); font-size:14px; max-width:420px;}
+  .lookbook-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:14px;}
+  .look{ margin:0; position:relative; overflow:hidden; border-radius:4px; border:1px solid var(--line); background:var(--ink-2);}
+  .look img{ display:block; width:100%; aspect-ratio:1/1; object-fit:cover; object-position:center top; transition:transform .6s ease;}
+  .look:hover img{ transform:scale(1.04);}
+  .look figcaption{ display:flex; flex-direction:column; align-items:flex-start; gap:12px; padding:16px;}
+  .look figcaption b{ display:block; font-size:15px; color:var(--off);}
+  .look figcaption span{ display:block; font-size:12.5px; color:var(--off-dim); margin-top:4px;}
+  .look .btn{ font:inherit; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; padding:9px 14px; cursor:pointer;
+    background:transparent; color:var(--off); border:1px solid var(--line); white-space:nowrap;}
+  @media (max-width:1100px){ .lookbook-grid{ grid-template-columns:repeat(2,1fr);} }
+  @media (max-width:560px){ .lookbook-grid{ grid-template-columns:1fr;} }
+
+  .look-media{ position:relative; aspect-ratio:1/1; overflow:hidden; cursor:pointer; outline:none; background:var(--ink-2);}
+  .look-media img, .look-media video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center top;}
+  .look-media video{ opacity:0; transition:opacity .35s ease;}
+  .look-media.playing video{ opacity:1;}
+  .look-media:focus-visible{ box-shadow:inset 0 0 0 2px var(--ember);}
+  .look-hint{ position:absolute; right:12px; bottom:12px; display:flex; align-items:center; gap:6px; font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:0.1em; text-transform:uppercase;
+    background:rgba(10,10,12,0.6); color:#f5f3ee; padding:5px 9px; border-radius:2px; transition:opacity .3s ease; pointer-events:none;}
+  .look-hint::before{ content:""; width:0; height:0; border-left:7px solid #f5f3ee; border-top:4px solid transparent; border-bottom:4px solid transparent;}
+  .look-media.playing .look-hint{ opacity:0;}
+  .hint-tap{ display:none;}
+  @media (hover:none){ .hint-hover{ display:none;} .hint-tap{ display:inline;} }
+
+  /* Domino set (featured wide card) */
+  .domino-card{ grid-column:1/-1; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);}
+  .domino-photo{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 22%; transition:transform .7s ease;}
+  .domino-card:hover .domino-photo{ transform:scale(1.03);}
+  .domino-media{ aspect-ratio:auto; min-height:400px; align-items:center; justify-content:center; padding:40px; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 40%, #3a2a1c 0%, #1c140d 55%, #0e0b08 100%);}
+  .domino-media::after{ content:none;}
+  .domino-media .store-tag{ position:absolute; top:14px; left:14px;}
+  .domino-box{ width:min(78%,440px); aspect-ratio:1.9/1; border-radius:8px; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(160deg,#1d1d20 0%,#111113 60%,#0b0b0c 100%);
+    box-shadow:0 30px 60px rgba(0,0,0,.6), 0 2px 0 rgba(255,255,255,.06) inset, 0 -2px 0 rgba(0,0,0,.6) inset; transform:perspective(900px) rotateX(18deg); transition:transform .6s ease;}
+  .domino-card:hover .domino-box{ transform:perspective(900px) rotateX(8deg) translateY(-4px);}
+  .domino-logo{ width:62%; height:auto; filter:invert(1) brightness(1.05) drop-shadow(0 1px 0 rgba(255,255,255,.35)) drop-shadow(0 -1px 0 rgba(0,0,0,.9)) drop-shadow(0 3px 4px rgba(0,0,0,.6)); opacity:.92;}
+  .domino-card .store-info{ display:flex; flex-direction:column; justify-content:center; padding:36px 34px;}
+  .domino-card .store-info h3{ font-size:26px; margin-top:12px;}
+  .domino-card .store-info p{ font-size:14.5px; max-width:46ch;}
+  @media (max-width:900px){ .domino-card{ grid-template-columns:1fr;} .domino-media{ min-height:260px;} }
+
+  /* Cap (embossed) */
+  .cap-media{ align-items:flex-start; justify-content:center; background:radial-gradient(ellipse at 50% 45%, #2b2620 0%, #15120f 60%, #0d0b09 100%); padding:14px;}
+  .cap-media::after{ content:none;}
+  .cap-media .store-tag{ position:absolute; top:14px; left:14px; z-index:1;}
+  .cap-photo{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:transform .6s ease, opacity .35s ease;}
+  #cap-black:checked ~ .cap-media .cap-img-black{ opacity:1;}
+  #cap-black:checked ~ .store-info label[for="cap-black"]{ outline:2px solid var(--ember); outline-offset:3px;}
+  #cap-blue:checked ~ .cap-media .cap-img-blue{ opacity:1;}
+  #cap-blue:checked ~ .store-info label[for="cap-blue"]{ outline:2px solid var(--ember); outline-offset:3px;}
+  #cap-purple:checked ~ .cap-media .cap-img-purple{ opacity:1;}
+  #cap-purple:checked ~ .store-info label[for="cap-purple"]{ outline:2px solid var(--ember); outline-offset:3px;}
+  #cap-white:checked ~ .cap-media .cap-img-white{ opacity:1;}
+  #cap-white:checked ~ .store-info label[for="cap-white"]{ outline:2px solid var(--ember); outline-offset:3px;}
+  #cap-red:checked ~ .cap-media .cap-img-red{ opacity:1;}
+  #cap-red:checked ~ .store-info label[for="cap-red"]{ outline:2px solid var(--ember); outline-offset:3px;}
+  .store-card:hover .cap-photo{ transform:scale(1.04);}
+  .cap-shape{ position:absolute; left:50%; top:52%; width:82%; transform:translate(-50%,-50%); filter:drop-shadow(0 18px 22px rgba(0,0,0,.6)); transition:transform .5s ease;}
+  .cap-logo{ position:absolute; left:50%; top:41%; width:30%; transform:translate(-50%,-50%); transition:transform .5s ease;
+    filter:invert(1) brightness(.95) drop-shadow(0 1px 0 rgba(255,255,255,.3)) drop-shadow(0 -1px 0 rgba(0,0,0,.9)) drop-shadow(0 2px 3px rgba(0,0,0,.6)); opacity:.88;}
+  .store-card:hover .cap-shape{ transform:translate(-50%,-52%) scale(1.03);}
+  .store-card:hover .cap-logo{ transform:translate(-50%,-53%) scale(1.03);}
+  /* ---------- SHOP: CART + CHECKOUT ---------- */
+  button.btn{ font:inherit; cursor:pointer; background-clip:padding-box;}
+  .store-row button.btn{ font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; background:transparent;}
+  .cart-inline-count{ display:inline-flex; min-width:22px; height:22px; padding:0 6px; border-radius:11px; background:var(--ink); color:var(--off); font-size:11px; align-items:center; justify-content:center; margin-left:8px;}
+  .cart-fab{
+    position:fixed; right:22px; bottom:calc(22px + env(safe-area-inset-bottom,0px)); z-index:140;
+    width:60px; height:60px; border-radius:50%; border:none; cursor:pointer;
+    background:var(--ember); color:var(--ink); box-shadow:0 12px 30px rgba(255,90,54,0.4);
+    display:none; align-items:center; justify-content:center; transition:transform .2s ease;
+  }
+  .cart-fab.show{ display:flex;}
+  .cart-fab:hover{ transform:translateY(-2px) scale(1.04);}
+  .cart-fab svg{ width:26px; height:26px;}
+  .cart-fab .cart-badge{
+    position:absolute; top:-4px; right:-4px; min-width:22px; height:22px; padding:0 6px; border-radius:11px;
+    background:var(--off); color:var(--ink); font:700 12px 'Manrope',sans-serif; display:flex; align-items:center; justify-content:center;
+  }
+  .cart-fab.bump{ animation:cartBump .4s ease;}
+  @keyframes cartBump{ 40%{ transform:scale(1.15);} }
+
+  .shop-overlay{ position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:150; opacity:0; visibility:hidden; pointer-events:none; transition:opacity .25s ease, visibility 0s .25s;}
+  .shop-overlay.open{ opacity:1; visibility:visible; pointer-events:auto; -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); transition:opacity .25s ease;}
+
+  .pick-modal{
+    position:fixed; z-index:160; left:50%; top:50%; transform:translate(-50%,-46%); opacity:0; pointer-events:none;
+    width:min(440px, calc(100% - 32px)); max-height:calc(100% - 40px); overflow:auto;
+    background:var(--ink-2); border:1px solid var(--line); border-radius:4px; padding:30px 28px;
+    transition:opacity .25s ease, transform .25s ease;
+  }
+  .pick-modal.open{ opacity:1; pointer-events:auto; transform:translate(-50%,-50%);}
+  .pick-modal h3{ font-size:26px; padding-right:40px;}
+  .pick-price{ font-family:'IBM Plex Mono',monospace; color:var(--ember); margin-top:10px; font-size:16px;}
+  .opt-label{ font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--off-dim); margin:24px 0 10px;}
+  .opt-row{ display:flex; flex-wrap:wrap; gap:8px;}
+  .opt-btn{
+    min-width:48px; padding:10px 14px; border:1px solid var(--line); background:transparent; color:var(--off);
+    font:700 13px 'Manrope',sans-serif; border-radius:2px; cursor:pointer; transition:border-color .2s, background .2s;
+  }
+  .opt-btn:hover{ border-color:rgba(245,243,238,0.4);}
+  .opt-btn.active{ border-color:var(--ember); background:var(--ember-dim); color:var(--off);}
+  .opt-btn .dot{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; vertical-align:-1px; border:1px solid rgba(255,255,255,0.3);}
+  .qty{ display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:2px;}
+  .qty button{ width:36px; height:36px; background:none; border:none; color:var(--off); font-size:18px; cursor:pointer;}
+  .qty button:hover{ background:rgba(245,243,238,0.06);}
+  .qty span{ min-width:30px; text-align:center; font-family:'IBM Plex Mono',monospace;}
+  .pick-modal .btn-primary{ width:100%; justify-content:center; margin-top:28px; border:none;}
+  .x-btn{ position:absolute; top:18px; right:18px; width:36px; height:36px; border:1px solid var(--line); background:none; color:var(--off); border-radius:50%; cursor:pointer; font-size:18px; line-height:1;}
+  .x-btn:hover{ background:rgba(245,243,238,0.06);}
+
+  .cart-drawer{
+    position:fixed; z-index:160; top:0; right:0; bottom:0; width:min(440px,100%);
+    background:var(--ink-2); border-left:1px solid var(--line);
+    transform:translateX(100%); transition:transform .3s ease;
+    display:flex; flex-direction:column;
+    padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  .cart-drawer.open{ transform:none;}
+  .cd-head{ padding:24px 26px; border-bottom:1px solid var(--line); position:relative;}
+  .cd-head h3{ font-size:22px;}
+  .cd-steps{ display:flex; gap:6px; margin-top:14px;}
+  .cd-steps span{ flex:1; height:3px; background:var(--line); border-radius:2px; transition:background .3s;}
+  .cd-steps span.on{ background:var(--ember);}
+  .cd-body{ flex:1; overflow:auto; padding:22px 26px;}
+  .cd-foot{ padding:20px 26px 24px; border-top:1px solid var(--line);}
+  .cd-foot .btn{ width:100%; justify-content:center; border:none;}
+  .cd-foot .btn + .btn{ margin-top:10px; border:1px solid var(--line);}
+  .cd-foot .btn[disabled]{ opacity:0.4; pointer-events:none;}
+  .sum-row{ display:flex; justify-content:space-between; font-size:14px; color:var(--off-dim); margin-bottom:8px;}
+  .sum-row.total{ color:var(--off); font-weight:800; font-size:17px; margin:12px 0 18px;}
+  .sum-row.total span:last-child{ font-family:'IBM Plex Mono',monospace; color:var(--ember);}
+
+  .cart-item{ display:grid; grid-template-columns:1fr auto; gap:6px 14px; padding:16px 0; border-bottom:1px solid var(--line);}
+  .cart-item:first-child{ padding-top:0;}
+  .ci-name{ font-weight:800; font-size:15px;}
+  .ci-meta{ color:var(--off-dim); font-size:13px; grid-column:1;}
+  .ci-price{ font-family:'IBM Plex Mono',monospace; text-align:right;}
+  .ci-actions{ display:flex; align-items:center; gap:12px; grid-column:1/-1; margin-top:6px;}
+  .ci-actions .qty button{ width:30px; height:30px; font-size:16px;}
+  .ci-remove{ background:none; border:none; color:var(--off-dim); font:600 12px 'Manrope',sans-serif; text-decoration:underline; cursor:pointer;}
+  .ci-remove:hover{ color:var(--ember);}
+  .cart-empty{ text-align:center; color:var(--off-dim); padding:60px 10px; line-height:1.7;}
+
+  .f-field{ margin-bottom:16px;}
+  .f-field label{ display:block; font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--off-dim); margin-bottom:7px;}
+  .f-field input, .f-field textarea{
+    width:100%; padding:12px 14px; background:var(--ink); color:var(--off); border:1px solid var(--line); border-radius:2px;
+    font:500 15px 'Manrope',sans-serif; outline:none; transition:border-color .2s;
+  }
+  .f-field input:focus, .f-field textarea:focus{ border-color:var(--ember);}
+  .f-field input.err{ border-color:var(--scripture-red);}
+  .f-err{ color:var(--scripture-red); font-size:12px; margin-top:6px; display:none;}
+  .f-err.show{ display:block;}
+  .ful-opt{ display:flex; gap:12px; align-items:flex-start; padding:14px; border:1px solid var(--line); border-radius:2px; cursor:pointer; margin-bottom:10px; transition:border-color .2s, background .2s;}
+  .ful-opt.active{ border-color:var(--ember); background:var(--ember-dim);}
+  .ful-opt input{ margin-top:3px; accent-color:var(--ember);}
+  .ful-opt b{ display:block; font-size:14px;}
+  .ful-opt small{ color:var(--off-dim); font-size:12.5px; line-height:1.5;}
+  .ful-opt .fee{ margin-left:auto; font-family:'IBM Plex Mono',monospace; font-size:13px; white-space:nowrap;}
+  #addressFields{ display:none;}
+  #addressFields.show{ display:block;}
+
+  .pay-ref{ text-align:center; margin-bottom:18px;}
+  .pay-ref .k{ font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--off-dim);}
+  .pay-ref .v{ font-family:'Archivo Black'; font-size:30px; margin-top:6px; letter-spacing:0.02em;}
+  .pay-amount{ font-family:'IBM Plex Mono',monospace; color:var(--ember); font-size:20px; margin-top:4px;}
+  .pay-qr{ background:#fff; border-radius:4px; padding:10px; width:max-content; margin:0 auto;}
+  .pay-qr svg{ width:210px; height:210px; display:block;}
+  .pay-hint{ text-align:center; color:var(--off-dim); font-size:13px; margin:12px 0 20px; line-height:1.6;}
+  .pay-details{ border:1px solid var(--line); border-radius:2px;}
+  .pd-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13.5px;}
+  .pd-row:last-child{ border-bottom:none;}
+  .pd-row .k{ color:var(--off-dim); font-size:12px; min-width:84px;}
+  .pd-row .v{ flex:1; font-family:'IBM Plex Mono',monospace; font-size:12.5px; word-break:break-word;}
+  .copy-btn{ background:none; border:1px solid var(--line); color:var(--off); font:700 11px 'Manrope',sans-serif; text-transform:uppercase; letter-spacing:0.06em; padding:6px 10px; border-radius:2px; cursor:pointer;}
+  .copy-btn:hover{ border-color:var(--ember);}
+  .copy-btn.done{ border-color:var(--ember); color:var(--ember);}
+  .pay-note{ margin-top:16px; font-size:12.5px; color:var(--off-dim); line-height:1.6; padding:12px 14px; background:var(--ember-dim); border-left:2px solid var(--ember);}
+
+  .done-wrap{ text-align:center; padding:30px 6px;}
+  .done-check{ width:72px; height:72px; border-radius:50%; background:var(--ember); color:var(--ink); display:flex; align-items:center; justify-content:center; margin:0 auto 22px; font-size:34px; font-weight:800;}
+  .done-wrap h3{ font-size:26px;}
+  .done-wrap p{ color:var(--off-dim); font-size:14.5px; line-height:1.7; margin-top:14px;}
+  .done-wrap .pay-details{ text-align:left; margin-top:22px;}
+  .shop-toast{
+    position:fixed; left:50%; bottom:calc(96px + env(safe-area-inset-bottom,0px)); transform:translate(-50%,20px); opacity:0;
+    background:var(--off); color:var(--ink); padding:12px 18px; border-radius:2px; font-weight:700; font-size:14px; z-index:170;
+    transition:opacity .25s, transform .25s; pointer-events:none;
+  }
+  .shop-toast.show{ opacity:1; transform:translate(-50%,0);}
+  body.shop-lock{ overflow:hidden;}
+  .pay-tabs{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:22px;}
+  .pay-tabs .opt-btn{ text-align:left; padding:12px 14px; line-height:1.3;}
+  .pay-tabs .opt-btn small{ display:block; font-weight:500; font-size:11.5px; color:var(--off-dim); margin-top:3px;}
+
+  /* ---------- PULLOVER PRODUCT (real photos + swatches) ---------- */
+  .pv-radio{ position:absolute; opacity:0; width:0; height:0; pointer-events:none;}
+  .pullover-media{ background:var(--ink-2); align-items:flex-start; padding:0;}
+  .pullover-media::after{ content:none;}
+  .pv-img{
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center;
+    opacity:0; transition:opacity .35s ease;
+  }
+  #pv-blue:checked ~ .pullover-media .pv-img-blue{ opacity:1;}
+  #pv-black:checked ~ .pullover-media .pv-img-black{ opacity:1;}
+  #pv-purple:checked ~ .pullover-media .pv-img-purple{ opacity:1;}
+  #pv-white:checked ~ .pullover-media .pv-img-white{ opacity:1;}
+  #pv-red:checked ~ .pullover-media .pv-img-red{ opacity:1;}
+  #pv-blue:checked ~ .pullover-media:hover .pv-img-blue{ opacity:0;}
+  #pv-black:checked ~ .pullover-media:hover .pv-img-black{ opacity:0;}
+  #pv-purple:checked ~ .pullover-media:hover .pv-img-purple{ opacity:0;}
+  #pv-white:checked ~ .pullover-media:hover .pv-img-white{ opacity:0;}
+  #pv-red:checked ~ .pullover-media:hover .pv-img-red{ opacity:0;}
+  #pv-blue:checked ~ .pullover-media:hover .pv-img-blue-back{ opacity:1;}
+  #pv-black:checked ~ .pullover-media:hover .pv-img-black-back{ opacity:1;}
+  #pv-purple:checked ~ .pullover-media:hover .pv-img-purple-back{ opacity:1;}
+  #pv-white:checked ~ .pullover-media:hover .pv-img-white-back{ opacity:1;}
+  #pv-red:checked ~ .pullover-media:hover .pv-img-red-back{ opacity:1;}
+  .pv-flip-hint{
+    position:absolute; bottom:14px; right:14px; z-index:2;
+    font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:0.08em; text-transform:uppercase;
+    color:var(--off); background:rgba(10,10,12,0.55); padding:6px 10px; border-radius:2px;
+    opacity:0.85; pointer-events:none; transition:opacity .3s ease;
+  }
+  .pullover-media:hover .pv-flip-hint{ opacity:0;}
+  .pullover-media .store-tag{ position:absolute; top:14px; left:14px; z-index:2;}
+  .pv-swatches{ display:flex; gap:9px; margin-top:14px;}
+  .pv-swatch{
+    width:20px; height:20px; border-radius:50%; cursor:pointer; display:block;
+    border:1px solid rgba(245,243,238,0.25); transition:transform .2s ease, box-shadow .2s ease;
+  }
+  .pv-swatch:hover{ transform:scale(1.18);}
+  .pv-swatch-blue{ background:#3345e0;}
+  .pv-swatch-black{ background:#141414;}
+  .pv-swatch-purple{ background:#7a1fd6;}
+  .pv-swatch-white{ background:#f5f3ee;}
+  .pv-swatch-red{ background:#d81f28;}
+  #pv-blue:checked ~ .store-info .pv-swatch-blue,
+  #pv-black:checked ~ .store-info .pv-swatch-black,
+  #pv-purple:checked ~ .store-info .pv-swatch-purple,
+  #pv-white:checked ~ .store-info .pv-swatch-white,
+  #pv-red:checked ~ .store-info .pv-swatch-red{
+    box-shadow:0 0 0 2px var(--ink), 0 0 0 4px var(--ember);
+  }
+
+  /* ---------- MINISTRIES ---------- */
+  .cards{ display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line); border:1px solid var(--line);}
+  .card{ background:var(--ink); padding:44px 34px; transition:background .25s ease;}
+  .card:hover{ background:var(--ink-2);}
+  .card .tag{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ember); letter-spacing:0.1em; text-transform:uppercase;}
+  .card h3{ font-size:24px; margin-top:18px; font-family:'Archivo Black';}
+  .card p{ color:var(--off-dim); font-size:14.5px; margin-top:14px; line-height:1.7;}
+
+  /* ---------- MESSAGE / SERMON ---------- */
+  .message{ display:grid; grid-template-columns:1fr 1fr; gap:70px; align-items:center;}
+  .message-media{
+    aspect-ratio:4/5; border-radius:4px; position:relative; overflow:hidden;
+    background:
+      radial-gradient(120% 100% at 30% 20%, rgba(255,90,54,0.35), transparent 55%),
+      linear-gradient(160deg, #1c1c20, #0a0a0c 70%);
+    border:1px solid var(--line);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .play{
+    width:78px; height:78px; border-radius:50%; border:1px solid rgba(245,243,238,0.4);
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+    transition:transform .2s ease, background .2s ease;
+  }
+  .play:hover{ transform:scale(1.08); background:rgba(245,243,238,0.08);}
+  .play::after{ content:""; border-left:16px solid var(--off); border-top:10px solid transparent; border-bottom:10px solid transparent; margin-left:5px;}
+  .message-text .eyebrow{margin-bottom:20px;}
+  .message-text h2{font-size:clamp(30px,4vw,46px);}
+  .message-text p{ color:var(--off-dim); margin-top:20px; line-height:1.7; max-width:46ch;}
+
+
+
+  /* ---------- I'M NEW PAGE ---------- */
+  .newp{ position:fixed; inset:0; z-index:200; background:var(--ink); overflow-y:auto; -webkit-overflow-scrolling:touch;
+    opacity:0; visibility:hidden; transform:translateY(16px); transition:opacity .3s ease, transform .3s ease, visibility 0s .3s;}
+  .newp.open{ opacity:1; visibility:visible; transform:none; transition:opacity .3s ease, transform .3s ease;}
+  body.newp-lock{ overflow:hidden;}
+  .newp-bar{ position:sticky; top:0; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:16px;
+    padding:calc(14px + env(safe-area-inset-top,0px)) clamp(18px,4vw,40px) 14px; background:rgba(10,10,12,0.86); backdrop-filter:blur(12px); border-bottom:1px solid var(--line);}
+  .newp-bar img{ height:34px; width:auto; display:block; filter:invert(1) brightness(1.35);}
+  .newp-close{ display:inline-flex; align-items:center; gap:8px; background:none; border:1px solid var(--line); color:var(--off); padding:10px 16px; border-radius:2px;
+    font:700 12px 'Manrope',sans-serif; letter-spacing:0.06em; text-transform:uppercase; cursor:pointer;}
+  .newp-close:hover{ background:rgba(245,243,238,0.06);}
+  .newp .wrap{ max-width:1180px; margin:0 auto; padding:0 clamp(18px,4vw,40px);}
+  .newp section{ padding:clamp(56px,8vw,96px) 0; border-bottom:1px solid var(--line);}
+  .newp h2{ font-family:'Archivo Black'; font-size:clamp(30px,4.4vw,52px); text-transform:uppercase; line-height:1.02; margin-top:16px;}
+  .newp .lead{ color:var(--off-dim); font-size:clamp(15px,1.6vw,17px); line-height:1.75; max-width:620px; margin-top:18px;}
+
+  .np-hero{ position:relative; overflow:hidden; padding-top:clamp(64px,10vw,120px) !important;}
+  .np-hero::before{ content:""; position:absolute; width:720px; height:720px; right:-220px; top:-260px; border-radius:50%;
+    background:radial-gradient(circle, rgba(255,90,54,0.22), transparent 62%); pointer-events:none;}
+  .np-hero h1{ font-family:'Archivo Black'; font-size:clamp(46px,8vw,104px); text-transform:uppercase; line-height:0.95; margin-top:18px; position:relative;}
+  .np-hero h1 em{ font-style:normal; color:var(--ember);}
+  .np-hero-ctas{ display:flex; flex-wrap:wrap; gap:12px; margin-top:34px;}
+  .np-quick{ display:grid; grid-template-columns:repeat(4,1fr); gap:0; margin-top:56px; border:1px solid var(--line); border-radius:4px; position:relative; background:var(--ink-2);}
+  .np-quick > div{ padding:22px 24px; border-right:1px solid var(--line);}
+  .np-quick > div:last-child{ border-right:none;}
+  .np-quick .k{ font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--off-dim);}
+  .np-quick .v{ font-weight:800; font-size:16px; margin-top:8px; line-height:1.4;}
+
+  .np-welcome{ display:grid; grid-template-columns:auto 1fr; gap:clamp(28px,5vw,64px); align-items:center;}
+  .np-faces{ display:flex;}
+  .np-faces img{ width:clamp(110px,14vw,160px); height:clamp(110px,14vw,160px); border-radius:50%; object-fit:cover; object-position:center 22%;
+    border:4px solid var(--ink); filter:grayscale(1); box-shadow:0 10px 30px rgba(0,0,0,0.5);}
+  .np-faces img + img{ margin-left:-28px;}
+  .np-quote{ font-family:'Fraunces',Georgia,serif; font-size:clamp(21px,2.5vw,30px); line-height:1.45; font-style:italic;}
+  .np-sign{ margin-top:20px; font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:var(--ember);}
+
+  .np-timeline{ margin-top:48px; display:grid; grid-template-columns:repeat(5,1fr); gap:14px; counter-reset:t;}
+  .np-t{ position:relative; padding:24px 20px 26px; border:1px solid var(--line); border-radius:4px; background:var(--ink-2);}
+  .np-t .when{ font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--ember); letter-spacing:0.08em;}
+  .np-t h3{ font-size:18px; margin-top:12px; font-weight:800; font-family:'Manrope',sans-serif; text-transform:none;}
+  .np-t p{ color:var(--off-dim); font-size:13.5px; line-height:1.65; margin-top:8px;}
+
+  .np-faq{ margin-top:40px; border-top:1px solid var(--line);}
+  .np-faq details{ border-bottom:1px solid var(--line);}
+  .np-faq summary{ list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:20px; padding:22px 4px; font-weight:800; font-size:clamp(16px,1.8vw,19px);}
+  .np-faq summary::-webkit-details-marker{ display:none;}
+  .np-faq summary::after{ content:"+"; font-family:'IBM Plex Mono',monospace; font-size:22px; color:var(--ember); transition:transform .25s ease; flex-shrink:0;}
+  .np-faq details[open] summary::after{ transform:rotate(45deg);}
+  .np-faq details p{ color:var(--off-dim); line-height:1.75; padding:0 4px 24px; max-width:760px; font-size:15px;}
+
+  .np-form-grid{ display:grid; grid-template-columns:1fr 1.1fr; gap:clamp(32px,5vw,72px); align-items:start;}
+  .np-perks{ margin-top:28px; display:grid; gap:14px;}
+  .np-perks div{ display:flex; gap:14px; align-items:flex-start; color:var(--off-dim); font-size:15px; line-height:1.6;}
+  .np-perks b{ color:var(--off);}
+  .np-perks span.ic{ flex-shrink:0; width:30px; height:30px; border-radius:50%; background:var(--ember-dim); color:var(--ember); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px;}
+  .np-card{ background:var(--ink-2); border:1px solid var(--line); border-radius:4px; padding:clamp(24px,3.5vw,38px);}
+  .np-row2{ display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+  .np-field{ margin-bottom:16px;}
+  .np-field label{ display:block; font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--off-dim); margin-bottom:8px;}
+  .np-field input, .np-field select, .np-field textarea{ width:100%; padding:13px 14px; background:var(--ink); color:var(--off); border:1px solid var(--line); border-radius:2px; font:500 15px 'Manrope',sans-serif; outline:none; transition:border-color .2s;}
+  .np-field select{ appearance:none; background-image:linear-gradient(45deg,transparent 50%,var(--off-dim) 50%),linear-gradient(135deg,var(--off-dim) 50%,transparent 50%); background-position:calc(100% - 20px) 55%, calc(100% - 15px) 55%; background-size:5px 5px; background-repeat:no-repeat; padding-right:36px;}
+  .np-field input:focus, .np-field select:focus, .np-field textarea:focus{ border-color:var(--ember);}
+  .np-field .err{ border-color:var(--scripture-red);}
+  .np-err{ color:var(--scripture-red); font-size:12px; margin-top:6px; display:none;}
+  .np-err.show{ display:block;}
+  .np-chips{ display:flex; flex-wrap:wrap; gap:8px;}
+  .np-chip{ padding:10px 14px; border:1px solid var(--line); background:transparent; color:var(--off); border-radius:2px; cursor:pointer; font:700 13px 'Manrope',sans-serif;}
+  .np-chip.active{ border-color:var(--ember); background:var(--ember-dim);}
+  .np-submit{ width:100%; justify-content:center; border:none; font:inherit; font-weight:800; cursor:pointer; margin-top:8px;}
+  .np-fine{ color:var(--off-dim); font-size:12px; line-height:1.6; margin-top:14px; text-align:center;}
+  .np-done{ text-align:center; padding:20px 0;}
+  .np-done .tick{ width:76px; height:76px; border-radius:50%; background:var(--ember); color:var(--ink); display:flex; align-items:center; justify-content:center; margin:0 auto 22px; font-size:36px; font-weight:800;}
+  .np-done h3{ font-family:'Archivo Black'; font-size:28px; text-transform:uppercase;}
+  .np-done p{ color:var(--off-dim); line-height:1.7; margin-top:12px;}
+  .np-done .btn{ margin-top:14px; width:100%; justify-content:center;}
+
+  .np-next{ margin-top:44px; display:grid; grid-template-columns:repeat(4,1fr); gap:14px;}
+  .np-next a{ display:block; padding:26px 22px; border:1px solid var(--line); border-radius:4px; background:var(--ink-2); color:var(--off); text-decoration:none; transition:border-color .2s, transform .2s;}
+  .np-next a:hover{ border-color:var(--ember); transform:translateY(-3px);}
+  .np-next .n{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ember); letter-spacing:0.14em;}
+  .np-next h3{ font-size:19px; margin-top:12px; font-family:'Manrope',sans-serif; font-weight:800; text-transform:none;}
+  .np-next p{ color:var(--off-dim); font-size:13.5px; line-height:1.6; margin-top:8px;}
+  .np-next .go{ margin-top:16px; font-weight:800; font-size:13px; color:var(--ember);}
+  /* Form-only mode (Plan a Visit) */
+  .newp.form-only section:not(#np-plan), .newp.form-only .np-foot{ display:none;}
+  .newp.form-only #np-plan{ border-bottom:none; min-height:calc(100% - 64px); display:flex; align-items:center;}
+  .newp.form-only #np-plan > .wrap{ width:100%;}
+  .np-more{ display:none; margin-top:22px; background:none; border:none; color:var(--ember); font:800 14px 'Manrope',sans-serif; cursor:pointer; padding:0;}
+  .newp.form-only .np-more{ display:inline-block;}
+  @media (max-width:960px){ .newp.form-only .np-perks{ display:none;} .newp.form-only #np-plan{ padding-top:36px; align-items:flex-start;} .newp.form-only .np-more{ margin-top:14px;} }
+  .np-foot{ text-align:center; padding:56px 20px calc(56px + env(safe-area-inset-bottom,0px)); color:var(--off-dim); font-size:14px; border-bottom:none !important;}
+
+  @media (max-width:960px){
+    .np-quick{ grid-template-columns:1fr 1fr;} .np-quick > div:nth-child(2){ border-right:none;} .np-quick > div:nth-child(-n+2){ border-bottom:1px solid var(--line);}
+    .np-timeline{ grid-template-columns:1fr 1fr;} .np-next{ grid-template-columns:1fr 1fr;}
+    .np-form-grid{ grid-template-columns:1fr;} .np-welcome{ grid-template-columns:1fr;}
+  }
+  @media (max-width:560px){
+    .np-timeline, .np-next{ grid-template-columns:1fr;} .np-row2{ grid-template-columns:1fr;}
+    .newp-close .lbl{ display:none;}
+  }
+  /* ---------- FLYER OF THE MONTH ---------- */
+  .site-flyer{ display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:0; margin-bottom:24px; border:1px solid var(--line); border-radius:4px; overflow:hidden; background:var(--ink);}
+  .site-flyer-frame{
+    position:relative; height:clamp(260px, 30vw, 360px); overflow:hidden; cursor:zoom-in;
+    background:var(--ink-2); display:flex; align-items:center; justify-content:center; padding:22px;
+  }
+  .site-flyer-frame::before{
+    content:""; position:absolute; inset:-30px; background-image:var(--flyer-bg); background-size:cover; background-position:center;
+    filter:blur(28px) brightness(0.45) saturate(1.2); transform:scale(1.1);
+  }
+  .site-flyer-frame img{
+    position:relative; max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; display:block;
+    border-radius:3px; box-shadow:0 14px 40px rgba(0,0,0,0.55); transition:transform .3s ease;
+  }
+  .site-flyer-frame:hover img{ transform:scale(1.02);}
+  .site-flyer-side{ padding:38px 36px; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:14px; border-left:1px solid var(--line);}
+  .site-flyer-side h3{ font-size:clamp(22px,2.4vw,28px);}
+  .site-flyer-side p{ color:var(--off-dim); font-size:14.5px; line-height:1.7;}
+  .site-flyer-side .btn{ font:inherit; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; cursor:pointer; background-clip:padding-box;}
+  .site-flyer-side .btn-ghost{ background:transparent;}
+  .site-flyer-side .btn-primary{ border:none;}
+  #siteFlyerUpload{ display:none;}
+  .flyer-admin #siteFlyerUpload{ display:inline-flex;}
+  #siteFlyerUpload[disabled]{ opacity:0.5; pointer-events:none;}
+  .site-flyer-note{ font-size:12.5px !important; color:var(--ember) !important; min-height:1em;}
+  .flyer-lightbox{ position:fixed; inset:0; z-index:180; background:rgba(0,0,0,0.88); display:none; align-items:center; justify-content:center; padding:24px; cursor:zoom-out;}
+  .flyer-lightbox.open{ display:flex;}
+  .flyer-lightbox img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:4px;}
+  @media (max-width:900px){ .site-flyer{ grid-template-columns:1fr;} .site-flyer-side{ border-left:none; border-top:1px solid var(--line); padding:26px 22px;} .site-flyer-frame{ height:auto; max-height:62vh; aspect-ratio:16/10; padding:14px;} }
+  /* ---------- EVENTS ---------- */
+  .event-featured{
+    display:grid; grid-template-columns:280px 1fr; gap:0; margin-bottom:1px;
+    background:var(--ink); border:1px solid var(--line); border-radius:4px; overflow:hidden;
+  }
+  .event-featured-date{
+    position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:36px 20px; text-align:center;
+    background:
+      radial-gradient(140% 120% at 20% 10%, rgba(255,90,54,0.30), transparent 60%),
+      linear-gradient(150deg, #201a17, var(--ink-2) 75%);
+    border-right:1px solid var(--line);
+  }
+  .event-featured-date .efd-tag{
+    font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase;
+    color:var(--ember); margin-bottom:14px;
+  }
+  .event-featured-date .efd-day{ font-family:'Archivo Black'; font-size:64px; line-height:0.9; color:var(--off);}
+  .event-featured-date .efd-month{
+    font-family:'IBM Plex Mono', monospace; font-size:13px; letter-spacing:0.14em; text-transform:uppercase;
+    color:var(--off-dim); margin-top:10px;
+  }
+  .event-featured-info{ padding:40px 40px; display:flex; flex-direction:column; justify-content:center;}
+  .event-featured-info h3{ font-size:30px; font-family:'Archivo Black'; text-transform:uppercase;}
+  .event-featured-info p.meta{ color:var(--off-dim); font-size:15px; margin-top:12px; line-height:1.7; max-width:52ch;}
+  .event-featured-info .btn{ margin-top:24px; align-self:flex-start;}
+
+  .events-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line); border:1px solid var(--line); border-top:none;}
+  .event-card{ background:var(--ink); padding:32px 28px; transition:background .25s ease;}
+  .event-card:hover{ background:var(--ink-2);}
+  .event-card .ec-date{
+    display:flex; align-items:baseline; gap:8px; font-family:'IBM Plex Mono', monospace;
+    color:var(--ember); font-size:12px; letter-spacing:0.1em; text-transform:uppercase; margin-bottom:16px;
+  }
+  .event-card .ec-date::before{ content:""; width:16px; height:1px; background:var(--ember); display:inline-block;}
+  .event-card h3{ font-size:19px; font-family:'Manrope'; font-weight:800; text-transform:none;}
+  .event-card p.meta{ color:var(--off-dim); font-size:13.5px; margin-top:10px; line-height:1.6;}
+  .event-card .btn{ margin-top:20px; padding:10px 18px; font-size:11.5px;}
+
+  @media (max-width:900px){
+    .event-featured{ grid-template-columns:1fr;}
+    .event-featured-date{ border-right:none; border-bottom:1px solid var(--line); flex-direction:row; gap:14px; padding:24px;}
+    .event-featured-date .efd-tag{ margin-bottom:0;}
+    .event-featured-date .efd-day{ font-size:40px;}
+    .event-featured-date .efd-month{ margin-top:0;}
+    .event-featured-info{ padding:30px 26px;}
+    .events-grid{ grid-template-columns:1fr;}
+  }
+
+  /* ---------- GIVE ---------- */
+  .give{
+    background:linear-gradient(180deg, var(--ink-2), var(--ink));
+    text-align:center; border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+  }
+  .give .eyebrow{ justify-content:center;}
+  .give h2{ font-size:clamp(38px,6vw,72px); margin-top:18px;}
+  .give p{ color:var(--off-dim); max-width:520px; margin:22px auto 0; line-height:1.7;}
+  .give .hero-ctas{ justify-content:center; margin-top:34px;}
+
+  .give-widget{ max-width:360px; margin:44px auto 0; text-align:left;}
+  .give-widget label{
+    display:block; font-family:'IBM Plex Mono', monospace; font-weight:500;
+    letter-spacing:0.1em; font-size:11px; text-transform:uppercase;
+    color:var(--off-dim); margin-bottom:10px;
+  }
+  .give-widget select{
+    width:100%; font-family:'Manrope', sans-serif; font-weight:700; font-size:16px;
+    padding:14px 16px; border-radius:2px; border:1px solid var(--line);
+    background-color:rgba(245,243,238,0.05); color:var(--off); appearance:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f3ee' stroke-width='2'><path d='M6 9l6 6 6-6'/></svg>");
+    background-repeat:no-repeat; background-position:right 14px center; background-size:16px;
+    cursor:pointer;
+  }
+  .give-widget select:focus{ outline:1px solid var(--ember); outline-offset:2px;}
+  .give-card{
+    background:var(--off); color:var(--ink); border-radius:4px;
+    padding:28px; margin-top:22px; text-align:center;
+  }
+  .give-qr-label{
+    font-family:'IBM Plex Mono', monospace; font-weight:600; letter-spacing:0.12em;
+    text-transform:uppercase; font-size:12px; margin-bottom:16px; color:var(--ink);
+  }
+  #qrcode{ display:flex; justify-content:center;}
+  #qrcode svg{ width:200px; height:200px;}
+  .give-details{ margin-top:16px; font-family:'Manrope', sans-serif; font-size:14.5px; line-height:1.6; color:#3a3a3a;}
+  .give-details strong{ font-weight:800; color:var(--ink);}
+
+  /* ---------- LOCATION / FOOTER ---------- */
+  .location{ display:grid; grid-template-columns:1fr 1fr; gap:70px; align-items:center;}
+  .map-placeholder{
+    aspect-ratio:1/1; border:1px solid var(--line); border-radius:4px;
+    background:
+      repeating-linear-gradient(0deg, rgba(245,243,238,0.05) 0 1px, transparent 1px 44px),
+      repeating-linear-gradient(90deg, rgba(245,243,238,0.05) 0 1px, transparent 1px 44px),
+      var(--ink-2);
+    position:relative; overflow:hidden;
+  }
+  .pin{ position:absolute; top:44%; left:48%; width:16px; height:16px; background:var(--ember); border-radius:50% 50% 50% 0; transform:rotate(-45deg); box-shadow:0 0 0 8px rgba(255,90,54,0.16);}
+  .loc-row{ display:flex; gap:18px; padding:20px 0; border-top:1px solid var(--line);}
+  .loc-row:first-of-type{border-top:none;}
+  .loc-row .k{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--off-dim); text-transform:uppercase; letter-spacing:0.1em; width:110px; flex-shrink:0; padding-top:3px;}
+  .loc-row .v{ font-size:16px; font-weight:700; line-height:1.5;}
+
+  footer{ border-top:1px solid var(--line); padding:60px 0 34px;}
+  .footer-top{ display:flex; justify-content:space-between; align-items:flex-start; gap:40px; flex-wrap:wrap; padding-bottom:50px; border-bottom:1px solid var(--line);}
+  .footer-cols{ display:flex; gap:80px; flex-wrap:wrap;}
+  .footer-col h4{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--off-dim); margin-bottom:18px;}
+  .footer-col a{ display:block; font-size:14.5px; padding:6px 0; color:var(--off-dim); transition:color .2s;}
+  .footer-col a:hover{ color:var(--off);}
+  .footer-bottom{ display:flex; justify-content:space-between; padding-top:26px; font-size:13px; color:var(--off-dim); flex-wrap:wrap; gap:14px;}
+
+  /* ---------- RESPONSIVE ---------- */
+  @media (max-width:900px){
+    .nav-links, .nav-cta{display:none;}
+    .burger{display:block;}
+    .service-strip{grid-template-columns:repeat(2,1fr);}
+    .service-strip > div:nth-child(2){border-right:none;}
+    .plan-grid, .message, .location{grid-template-columns:1fr; gap:44px;}
+    .cards{grid-template-columns:1fr;}
+    section{padding:80px 0;}
+    .event-row{grid-template-columns:1fr; gap:10px;}
+    .event-row .btn{justify-self:flex-start;}
+  }
+
+  .hero{ flex-direction:column; align-items:stretch; justify-content:flex-end;}
+  .hero > .wrap{ width:100%;}
+  .pie-list{ display:none;}
+  @media (max-width:900px), (hover:none){
+    .pie-wrap{ height:min(88vw,420px); align-items:center;} .pie-chart{ width:min(240vw,1150px);}
+    .f-slice{ pointer-events:none;} .slice-label{ opacity:1 !important; transform:rotate(var(--rot, 0deg)) !important;}
+    .pie-list{ display:grid; gap:0 48px; grid-template-columns:repeat(auto-fit,minmax(280px,1fr));}
+    .pie-list > div{ padding:18px 0; border-top:1px solid var(--line);}
+    .pie-list h3{ font-size:19px; margin-bottom:8px;} .pie-list .verse-text{ display:block; font-size:15px; margin-top:6px;}
+    .pie-hover{ display:none;}
+  }
+  @media (max-width:560px){ .wrap{ padding:0 22px;} .hero{ padding-top:130px;} .hero-kicker{ font-size:11px; letter-spacing:0.12em;} .service-strip{ margin-top:44px;} .service-strip > div{ padding:18px 14px;} .service-strip .value{ font-size:17px;} }
+</style>
+</head>
+<body>
+
+<header id="siteHeader">
+  <div class="wrap">
+    <nav>
+      <a href="#" class="logo"><img class="logo-mark" src="media/01.png" alt="F8 Church"></a>
+      <div class="nav-links">
+        <a href="#plan-visit">Plan a Visit</a>
+        <a href="#mission">Mission</a>
+        <a href="#pastors">Pastors</a>
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">Connect</button>
+          <div class="nav-dropdown-panel">
+            <a href="#ministries">Ministries</a>
+            <a href="#events">Events</a>
+            <a href="#store">Store</a>
+          </div>
+        </div>
+        <a href="#message">Messages</a>
+        <a href="#give">Give</a>
+        <a href="#location">Location</a>
+      </div>
+      <div class="nav-ctas"><a href="https://f8manage.netlify.app/" class="nav-cta nav-app">Open the app</a><a href="#im-new" class="nav-cta">I'm New</a></div>
+      <button class="burger" id="burgerBtn" aria-label="Menu" aria-expanded="false"><span></span><span></span><span></span></button>
+      <div class="mobile-menu" id="mobileMenu">
+        <a href="#plan-visit">Plan a Visit</a>
+        <a href="#mission">Mission</a>
+        <a href="#pastors">Pastors</a>
+        <div class="mm-divider"></div>
+        <div class="mm-sub">Connect</div>
+        <a href="#ministries">Ministries</a>
+        <a href="#events">Events</a>
+        <a href="#store">Store</a>
+        <div class="mm-divider"></div>
+        <a href="#message">Messages</a>
+        <a href="#give">Give</a>
+        <a href="#location">Location</a>
+        <a href="#im-new" class="btn btn-primary">I'm New</a>
+        <a href="https://f8manage.netlify.app/" class="btn btn-ghost">Open the app</a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="beam b1"></div>
+  <div class="beam b2"></div>
+  <div class="beam b3"></div>
+  <div class="hero-logo-wrap">
+    <img src="media/01.png" alt="">
+  </div>
+  <div class="wrap hero-inner">
+    <div class="hero-kicker">F8 CHURCH · ANTWERP, BELGIUM</div>
+    <h1>Find your <em>faith</em>,<br>find your people.</h1>
+    <p>F8 Church is a community chasing Jesus together — real people, honest questions, and a place to belong exactly as you are. No perfect required.</p>
+    <div class="hero-ctas">
+      <a href="#plan-visit" class="btn btn-primary">Plan Your Visit →</a>
+      <a href="#message" class="btn btn-ghost">Watch a Message</a>
+      <a href="https://f8manage.netlify.app/" class="btn btn-ghost">Open the App</a>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="service-strip">
+      <div><div class="label">Sundays</div><div class="value">12:30 – 14:45</div></div>
+      <div><div class="label">Location</div><div class="value">Merksem, Antwerp</div></div>
+      <div><div class="label">Bible Study</div><div class="value">Wed 19:00 – 20:30</div></div>
+      <div><div class="label">Fellowship Night</div><div class="value">Every Fortnight</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="about" id="mission">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Our Mission</div>
+        <h2>The 8 F's.</h2>
+      </div>
+      <p>Eight words that shape everything we do at F8 Church.<span class="pie-hover"> Hover a slice for the word — its scripture, in full, sits just outside.</span></p>
+    </div>
+  </div>
+    <div class="pie-wrap">
+      <svg class="pie-chart" viewBox="0 0 900 900" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="leader-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 Z" fill="var(--scripture-red)"></path>
+          </marker>
+        </defs>
+        <circle cx="450" cy="450" r="156" class="pie-ring"></circle>
+        <g class="f-slice" style="--dx:0.3827; --dy:-0.9239;">
+          <path d="M450,450 L450.00,300.00 A150,150 0 0 1 556.07,343.93 Z" class="slice-path slice-a"></path>
+          <text x="492.48" y="347.45" class="slice-label" style="--rot:-67.5deg; transform-origin:492.48px 347.45px;">Faith</text>
+          <path d="M511.23,302.18 L532.28,251.37 L554.28,251.37" class="leader-line" marker-end="url(#leader-arrow)"></path>
+          <foreignObject x="512.28" y="125.37" width="312" height="252" class="verse-fo">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="verse-box" style="text-align:left;">
+              <span class="verse-ref">Hebrews 11:1</span>
+              <span class="verse-text">&ldquo;Now faith is the substance of things hoped for, the evidence of things not seen.&rdquo;</span>
+            </div>
+          </foreignObject>
+        </g>
+        <g class="f-slice" style="--dx:0.9239; --dy:-0.3827;">
+          <path d="M450,450 L556.07,343.93 A150,150 0 0 1 600.00,450.00 Z" class="slice-path slice-b"></path>
+          <text x="552.55" y="407.52" class="slice-label" style="--rot:-22.5deg; transform-origin:552.55px 407.52px;">Fellowship</text>
+          <path d="M597.82,388.77 L648.63,367.72 L670.63,367.72" class="leader-line" marker-end="url(#leader-arrow)"></path>
+          <foreignObject x="628.63" y="241.72" width="312" height="252" class="verse-fo">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="verse-box" style="text-align:left;">
+              <span class="verse-ref">Acts 2:42</span>
+              <span class="verse-text">&ldquo;And they continued stedfastly in the apostles' doctrine and fellowship, and in breaking of bread, and in prayers.&rdquo;</span>
+            </div>
+          </foreignObject>
+        </g>
+        <g class="f-slice" style="--dx:0.9239; --dy:0.3827;">
+          <path d="M450,450 L600.00,450.00 A150,150 0 0 1 556.07,556.07 Z" class="slice-path slice-a"></path>
+          <text x="552.55" y="492.48" class="slice-label" style="--rot:22.5deg; transform-origin:552.55px 492.48px;">Family</text>
+          <path d="M597.82,511.23 L565.40,486.40 L595.40,486.40" class="leader-line" marker-end="url(#leader-arrow)"></path>
+          <foreignObject x="607.40" y="360.40" width="312" height="252" class="verse-fo">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="verse-box" style="text-align:left;">
+              <span class="verse-ref">Joshua 24:15</span>
+              <span class="verse-text">&ldquo;As for me and my house, we will serve the LORD.&rdquo;</span>
+            </div>
+          </foreignObject>
+        </g>
+        <g class="f-slice" style="--dx:0.3827; --dy:0.9239;">
+          <path d="M450,450 L556.07,556.07 A150,150 0 0 1 450.00,600.00 Z" class="slice-path slice-b"></path>
+          <text x="492.48" y="552.55" class="slice-label" style="--rot:67.5deg; transform-origin:492.48px 552.55px;">Friendship</text>
+          <path d="M511.23,597.82 L532.28,648.63 L554.28,648.63" class="leader-line" marker-end="url(#leader-arrow)"></path>
+          <foreignObject x="512.28" y="522.63" width="312" height="252" class="verse-fo">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="verse-box" style="text-align:left;">
+              <span class="verse-ref">Proverbs 17:17</span>
+              <span class="verse-text">&ldquo;A friend loveth at all times, and a brother is born for adversity.&rdquo;</span>
+            </div>
+          </foreignObject>
+        </g>
+        <g class="f-slice" style="--dx:-0.3827; --dy:0.9239;">
+          <path d="M450,450 L450.00,600.00 A150,150 0 0 1 343.93,556.07 Z" class="slice-path slice-a"></path>
+          <text x="407.52" y="552.55" class="slice-label" style="--rot:-67.5deg; transform-origin:407.52px 552.55px;">Flock</text>
+          <path d="M388.77,597.82 L367.72,648.63 L345.72,648.63" class="leader-line" marker-end="url(#leader-arrow)"></path>
+          <foreignObject x="75.72" y="522.63" width="312" height="252" class="verse-fo">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="verse-box" style="text-align:right;">
+              <span class="verse-ref">John 10:27</span>
+              <span class="verse-text">&ldquo;My sheep hear my voice, and I know them, and they follow me.&rdquo;</span>
+            </div>
+          </foreignObject>
+        </g>
+        <g class="f-slice" style="--dx:-0.9239; --dy:0.3827;">
+          <path d="M450,450 L343.93,556.07 A150,150 0 0 1 300.00,450.00 Z" class="slice-path slice-b"></path>
+          <text x="347.45" y="492.48" class="slice-label" style="--rot:-22.5deg; transform-origin:347.45px 492.48px;">Fight</text>
+          <path d="M302.18,511.23 L251.37,532.28 L229.37,532.28" class="leader-line" marker-end="url(#leader-arrow)"></path>
+          <foreignObject x="-40.63" y="406.28" width="312" height="252" class="verse-fo">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="verse-box" style="text-align:right;">
+              <span class="verse-ref">1 Timothy 6:12</span>
+              <span class="verse-text">&ldquo;Fight the good fight of faith, lay hold on eternal life, whereunto thou art also called.&rdquo;</span>
+            </div>
+          </foreignObject>
+        </g>
+        <g class="f-slice" style="--dx:-0.9239; --dy:-0.3827;">
+          <path d="M450,450 L300.00,450.00 A150,150 0 0 1 343.93,343.93 Z" class="slice-path slice-a"></path>
+          <text x="347.45" y="407.52" class="slice-label" style="--rot:22.5deg; transform-origin:347.45px 407.52px;">Feed</text>
+          <path d="M302.18,388.77 L251.37,367.72 L229.37,367.72" class="leader-line" marker-end="url(#leader-arrow)"></path>
+          <foreignObject x="-40.63" y="241.72" width="312" height="252" class="verse-fo">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="verse-box" style="text-align:right;">
+              <span class="verse-ref">John 21:17</span>
+              <span class="verse-text">&ldquo;Jesus saith unto him, Feed my sheep.&rdquo;</span>
+            </div>
+          </foreignObject>
+        </g>
+        <g class="f-slice" style="--dx:-0.3827; --dy:-0.9239;">
+          <path d="M450,450 L343.93,343.93 A150,150 0 0 1 450.00,300.00 Z" class="slice-path slice-b"></path>
+          <text x="407.52" y="347.45" class="slice-label" style="--rot:67.5deg; transform-origin:407.52px 347.45px;">Fear</text>
+          <path d="M388.77,302.18 L367.72,251.37 L345.72,251.37" class="leader-line" marker-end="url(#leader-arrow)"></path>
+          <foreignObject x="75.72" y="125.37" width="312" height="252" class="verse-fo">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="verse-box" style="text-align:right;">
+              <span class="verse-ref">Proverbs 9:10</span>
+              <span class="verse-text">&ldquo;The fear of the LORD is the beginning of wisdom: and the knowledge of the Holy One is understanding.&rdquo;</span>
+            </div>
+          </foreignObject>
+        </g>
+        <circle cx="450" cy="450" r="66" class="pie-center"></circle>
+        <text x="450" y="443" class="pie-center-label">F8</text>
+        <text x="450" y="466" class="pie-center-sub">Mission</text>
+      </svg>
+    </div>
+    <div class="wrap pie-list"><div><h3>Faith</h3><span class="verse-ref">Hebrews 11:1</span><span class="verse-text">&ldquo;Now faith is the substance of things hoped for, the evidence of things not seen.&rdquo;</span></div><div><h3>Fellowship</h3><span class="verse-ref">Acts 2:42</span><span class="verse-text">&ldquo;And they continued stedfastly in the apostles' doctrine and fellowship, and in breaking of bread, and in prayers.&rdquo;</span></div><div><h3>Family</h3><span class="verse-ref">Joshua 24:15</span><span class="verse-text">&ldquo;As for me and my house, we will serve the LORD.&rdquo;</span></div><div><h3>Friendship</h3><span class="verse-ref">Proverbs 17:17</span><span class="verse-text">&ldquo;A friend loveth at all times, and a brother is born for adversity.&rdquo;</span></div><div><h3>Flock</h3><span class="verse-ref">John 10:27</span><span class="verse-text">&ldquo;My sheep hear my voice, and I know them, and they follow me.&rdquo;</span></div><div><h3>Fight</h3><span class="verse-ref">1 Timothy 6:12</span><span class="verse-text">&ldquo;Fight the good fight of faith, lay hold on eternal life, whereunto thou art also called.&rdquo;</span></div><div><h3>Feed</h3><span class="verse-ref">John 21:17</span><span class="verse-text">&ldquo;Jesus saith unto him, Feed my sheep.&rdquo;</span></div><div><h3>Fear</h3><span class="verse-ref">Proverbs 9:10</span><span class="verse-text">&ldquo;The fear of the LORD is the beginning of wisdom: and the knowledge of the Holy One is understanding.&rdquo;</span></div></div>
+</section>
+
+
+
+<section class="plan" id="visit">
+  <div class="wrap plan-grid">
+    <div>
+      <div class="eyebrow">First time here</div>
+      <h2 style="font-family:'Archivo Black'; font-size:clamp(30px,4vw,46px); text-transform:uppercase; margin-top:18px; margin-bottom:36px;">What to expect</h2>
+      <div class="plan-steps">
+        <div class="step">
+          <div class="step-num">01</div>
+          <div><h3>Come as you are</h3><p>Jeans, t-shirts, Sunday best — wear whatever's comfortable. Nobody's grading your outfit.</p></div>
+        </div>
+        <div class="step">
+          <div class="step-num">02</div>
+          <div><h3>We'll find you a seat</h3><p>Our team is at every entrance to say hi, answer questions, and point you toward coffee.</p></div>
+        </div>
+        <div class="step">
+          <div class="step-num">03</div>
+          <div><h3>Kids are taken care of</h3><p>Age-specific rooms for infants through 5th grade, check-in included, every service.</p></div>
+        </div>
+        <div class="step">
+          <div class="step-num">04</div>
+          <div><h3>Stick around after</h3><p>Grab a coffee, meet a few people. No pressure, no clipboard — just a conversation.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="visit-card">
+      <div class="eyebrow">Service info</div>
+      <div class="visit-row"><span>Sunday Service</span><span>12:30 – 14:45</span></div>
+      <div class="visit-row"><span>Address</span><span>Maantjessteenweg 50, 2170 Merksem</span></div>
+      <div class="visit-row"><span>Bible Study</span><span>Wed · 19:00 – 20:30</span></div>
+      <div class="visit-row"><span>Fellowship Night</span><span>Every fortnight</span></div>
+      <div class="visit-row"><span>Length</span><span>~2h 15m</span></div>
+      <a href="https://www.google.com/maps/search/?api=1&query=Maantjessteenweg+50%2C+2170+Merksem%2C+Belgium" target="_blank" rel="noopener" class="btn btn-primary">Get Directions</a>
+    </div>
+  </div>
+</section>
+
+<section id="pastors">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Leadership</div>
+        <h2>Meet our pastors.</h2>
+      </div>
+      <p>The people leading F8 Church week to week — shepherding our community in worship, teaching, and everyday life.</p>
+    </div>
+    <div class="pastors-grid">
+      <div class="pastor-card">
+        <div class="pastor-photo"><img src="media/02.jpg" alt="Pastor Rich"></div>
+        <div class="pastor-info">
+          <div class="tag">Senior Pastor</div>
+          <h3>Pastor Rich</h3>
+          <p>Leading F8 Church with a heart for real, honest faith — teaching scripture in a way that meets people exactly where they are.</p>
+        </div>
+      </div>
+      <div class="pastor-card">
+        <div class="pastor-photo"><img src="media/03.jpg" alt="Lady Charlotte"></div>
+        <div class="pastor-info">
+          <div class="tag">First Lady</div>
+          <h3>Lady Charlotte</h3>
+          <p>Leading worship and pouring into the women and families of F8 Church alongside Pastor Rich.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ministries">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Get connected</div>
+        <h2>Find your place here.</h2>
+      </div>
+      <p>Church isn't just Sunday morning. Here's where community keeps going the other six days of the week.</p>
+    </div>
+    <div class="cards">
+      <div class="card">
+        <div class="tag">Ages 0–11</div>
+        <h3>F8Gen</h3>
+        <p>Safe, fun, Bible-centered environments where kids learn who God is at their own pace, every service.</p>
+      </div>
+      <div class="card">
+        <div class="tag">Grades 6–12</div>
+        <h3>Student Ministry</h3>
+        <p>A weekly space for students to bring real questions and find friends who are chasing the same thing.</p>
+      </div>
+      <div class="card">
+        <div class="tag">Young Adults</div>
+        <h3>F8 Twentysomethings</h3>
+        <p>A community for college students and young professionals figuring out faith in a new season of life.</p>
+      </div>
+      <div class="card">
+        <div class="tag">Volunteer</div>
+        <h3>Serve Teams</h3>
+        <p>From setup to worship to hospitality — there's a team that fits your gifts and your schedule.</p>
+      </div>
+      <div class="card">
+        <div class="tag">Outreach</div>
+        <h3>Local Missions</h3>
+        <p>Partnering with organizations across Antwerp to serve our neighbors in tangible, ongoing ways.</p>
+      </div>
+      <div class="card">
+        <div class="tag">Women</div>
+        <h3>The Useful Woman</h3>
+        <p>A community for women of every season to grow in faith, purpose and sisterhood — becoming women God can use at home, at work and in the Kingdom.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="plan" id="message">
+  <div class="wrap message">
+    <div class="message-media">
+      <iframe
+        src="https://www.youtube-nocookie.com/embed/videoseries?list=UU5pAzSTR6sclwMzOxCARXAQ&autoplay=1&mute=1&playsinline=1"
+        title="F8 Church — Latest Messages"
+        frameborder="0"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowfullscreen
+        loading="lazy"
+        style="width:100%; height:100%; position:absolute; inset:0; border:0;">
+      </iframe>
+    </div>
+    <div class="message-text">
+      <div class="eyebrow">Current series</div>
+      <h2>Watch the latest message.</h2>
+      <p>Catch up on this week's message or start a new series from the beginning. New messages post every Sunday afternoon on our YouTube channel.</p>
+      <div class="hero-ctas">
+        <a href="#message" class="btn btn-primary">Watch Now ↓</a>
+        <a href="https://www.youtube.com/@f8church/videos" target="_blank" rel="noopener" class="btn btn-ghost">All Messages</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="events">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">What's next</div>
+        <h2>Upcoming events.</h2>
+      </div>
+      <p>Every week there’s a way to get plugged in — come and bring someone with you.</p>
+    </div>
+    <div class="site-flyer">
+      <div class="site-flyer-frame"><img id="siteFlyerImg" src="media/flyer.jpg" alt="F8 Church flyer of the month"></div>
+      <div class="site-flyer-side">
+        <div class="eyebrow">Flyer of the month</div>
+        <h3>Don't miss what's coming.</h3>
+        <p>Save it, screenshot it, send it to a friend — and bring someone with you this month.</p>
+        <button type="button" class="btn btn-ghost" id="siteFlyerOpen">View full size</button>
+        
+      </div>
+    </div>
+    <div class="flyer-lightbox" id="flyerLightbox" role="dialog" aria-label="Flyer full size"><img id="flyerLightboxImg" alt="F8 Church flyer of the month"></div>
+    <div id="nextEvent"></div>
+    <div class="events-grid" id="eventCards"><div class="event-card"><div class="ec-date">Every Wednesday</div><h3>Bible Study</h3><p class="meta">19:00 – 20:30 · Digging into scripture together, midweek.</p></div><div class="event-card"><div class="ec-date">Every Friday</div><h3>Prayer Night</h3><p class="meta">19:00 · Coming together to pray for our church, our families and our city.</p></div><div class="event-card"><div class="ec-date">Every fortnight</div><h3>Fellowship Night</h3><p class="meta">Details shared in the app closer to the date.</p></div></div>
+    <div class="store-cta"><a href="https://f8manage.netlify.app/whats-on" class="btn btn-ghost">See all events in the app</a></div>
+  </div>
+</section>
+
+<section id="store">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">F8 Merch</div>
+        <h2>The Store.</h2>
+      </div>
+      <p>Rep F8 wherever you go. Pick up on Sunday or get it delivered in Belgium — pay by bank app in seconds. All proceeds support F8 Church.</p>
+    </div>
+    <div class="store-grid">
+      <div class="store-card tee-card">
+        <input type="radio" name="tee-color" id="tee-black" class="pv-radio" checked>
+        <input type="radio" name="tee-color" id="tee-white" class="pv-radio">
+        <div class="store-media pullover-media tee-media">
+          <img loading="lazy" class="pv-img tee-img-black" src="media/04.jpg" alt="F8 Classic Tee — Black">
+          <img loading="lazy" class="pv-img tee-img-black-back" src="media/05.jpg" alt="F8 Classic Tee — Black (back)">
+          <img loading="lazy" class="pv-img tee-img-white" src="media/06.jpg" alt="F8 Classic Tee — White">
+          <img loading="lazy" class="pv-img tee-img-white-back" src="media/07.jpg" alt="F8 Classic Tee — White (back)">
+          <span class="store-tag">New</span>
+          <span class="pv-flip-hint"><span class="hint-hover">Hover to flip</span><span class="hint-tap">Tap to flip</span></span>
+        </div>
+        <div class="store-info">
+          <h3>F8 Classic Tee</h3>
+          <p>Soft heavyweight cotton, f8 logo on the chest.</p>
+          <div class="pv-swatches">
+            <label for="tee-black" class="pv-swatch pv-swatch-black" title="Black"></label>
+            <label for="tee-white" class="pv-swatch pv-swatch-white" title="White"></label>
+          </div>
+          <div class="store-row"><span class="store-price">€25</span><button type="button" class="btn btn-ghost" data-product="tee">Add to cart</button></div>
+        </div>
+      </div>
+      <div class="store-card pullover-card">
+        <input type="radio" name="pullover-color" id="pv-blue" class="pv-radio" checked>
+        <input type="radio" name="pullover-color" id="pv-black" class="pv-radio">
+        <input type="radio" name="pullover-color" id="pv-purple" class="pv-radio">
+        <input type="radio" name="pullover-color" id="pv-white" class="pv-radio">
+        <input type="radio" name="pullover-color" id="pv-red" class="pv-radio">
+        <div class="store-media pullover-media">
+          <img loading="lazy" class="pv-img pv-img-blue" src="media/08.jpg" alt="F8 Pullover — Royal Blue">
+          <img loading="lazy" class="pv-img pv-img-blue-back" src="media/09.jpg" alt="F8 Pullover — Blue (back)">
+          <img loading="lazy" class="pv-img pv-img-black" src="media/10.jpg" alt="F8 Pullover — Black">
+          <img loading="lazy" class="pv-img pv-img-black-back" src="media/11.jpg" alt="F8 Pullover — Black (back)">
+          <img loading="lazy" class="pv-img pv-img-purple" src="media/12.jpg" alt="F8 Pullover — Purple">
+          <img loading="lazy" class="pv-img pv-img-purple-back" src="media/13.jpg" alt="F8 Pullover — Purple (back)">
+          <img loading="lazy" class="pv-img pv-img-white" src="media/14.jpg" alt="F8 Pullover — White">
+          <img loading="lazy" class="pv-img pv-img-white-back" src="media/15.jpg" alt="F8 Pullover — White (back)">
+          <img loading="lazy" class="pv-img pv-img-red" src="media/16.jpg" alt="F8 Pullover — Red">
+          <img loading="lazy" class="pv-img pv-img-red-back" src="media/17.jpg" alt="F8 Pullover — Red (back)">
+          <span class="store-tag">New</span>
+          <span class="pv-flip-hint"><span class="hint-hover">Hover to flip</span><span class="hint-tap">Tap to flip</span></span>
+        </div>
+        <div class="store-info">
+          <h3>F8 Pullover</h3>
+          <p>Heavyweight fleece crewneck, embroidered logo.</p>
+          <div class="pv-swatches">
+            <label for="pv-blue" class="pv-swatch pv-swatch-blue" title="Royal Blue"></label>
+            <label for="pv-black" class="pv-swatch pv-swatch-black" title="Black"></label>
+            <label for="pv-purple" class="pv-swatch pv-swatch-purple" title="Purple"></label>
+            <label for="pv-white" class="pv-swatch pv-swatch-white" title="White"></label>
+            <label for="pv-red" class="pv-swatch pv-swatch-red" title="Red"></label>
+          </div>
+          <div class="store-row"><span class="store-price">€45</span><button type="button" class="btn btn-ghost" data-product="pullover">Add to cart</button></div>
+        </div>
+      </div>
+      <div class="store-card">
+        <input type="radio" name="cap-color" id="cap-black" class="pv-radio" checked>
+        <input type="radio" name="cap-color" id="cap-blue" class="pv-radio">
+        <input type="radio" name="cap-color" id="cap-purple" class="pv-radio">
+        <input type="radio" name="cap-color" id="cap-white" class="pv-radio">
+        <input type="radio" name="cap-color" id="cap-red" class="pv-radio">
+        <div class="store-media cap-media">
+          <img loading="lazy" class="cap-photo cap-img-black" src="media/18.jpg" alt="F8 Dad Cap — Black">
+          <img loading="lazy" class="cap-photo cap-img-blue" src="media/19.jpg" alt="F8 Dad Cap — Blue">
+          <img loading="lazy" class="cap-photo cap-img-purple" src="media/20.jpg" alt="F8 Dad Cap — Purple">
+          <img loading="lazy" class="cap-photo cap-img-white" src="media/21.jpg" alt="F8 Dad Cap — White">
+          <img loading="lazy" class="cap-photo cap-img-red" src="media/22.jpg" alt="F8 Dad Cap — Red">
+          <span class="store-tag">New</span>
+        </div>
+        <div class="store-info">
+          <h3>F8 Dad Cap</h3>
+          <p>Cotton twill, adjustable strap, raised f8 logo with a gold swash. In all five pullover colours.</p>
+          <div class="pv-swatches"><label for="cap-blue" class="pv-swatch pv-swatch-blue" title="Blue"></label><label for="cap-black" class="pv-swatch pv-swatch-black" title="Black"></label><label for="cap-purple" class="pv-swatch pv-swatch-purple" title="Purple"></label><label for="cap-white" class="pv-swatch pv-swatch-white" title="White"></label><label for="cap-red" class="pv-swatch pv-swatch-red" title="Red"></label></div>
+          <div class="store-row"><span class="store-price">€20</span><button type="button" class="btn btn-ghost" data-product="cap">Add to cart</button></div>
+        </div>
+      </div>
+      <div class="store-card">
+        <input type="radio" name="tote-color" id="tote-natural" class="pv-radio" checked>
+        <input type="radio" name="tote-color" id="tote-black" class="pv-radio">
+        <div class="store-media pullover-media tote-media">
+          <img loading="lazy" class="pv-img tote-img" src="media/23.jpg" alt="F8 Tote Bag — Natural canvas">
+          <img loading="lazy" class="pv-img tote-img-back" src="media/24.jpg" alt="F8 Tote Bag — back">
+          <img loading="lazy" class="pv-img tote-img-black" src="media/25.jpg" alt="F8 Tote Bag — Black">
+          <img loading="lazy" class="pv-img tote-img-black-back" src="media/26.jpg" alt="F8 Tote Bag — Black (back)">
+          <span class="store-tag">New</span>
+          <span class="pv-flip-hint"><span class="hint-hover">Hover to flip</span><span class="hint-tap">Tap to flip</span></span>
+        </div>
+        <div class="store-info">
+          <h3>F8 Tote Bag</h3>
+          <p>Cotton canvas in natural or black, holds a Bible and then some.</p>
+          <div class="pv-swatches"><label for="tote-natural" class="pv-swatch pv-swatch-natural" title="Natural"></label><label for="tote-black" class="pv-swatch pv-swatch-black" title="Black"></label></div>
+          <div class="store-row"><span class="store-price">€15</span><button type="button" class="btn btn-ghost" data-product="tote">Add to cart</button></div>
+        </div>
+      </div>
+      <div class="store-card domino-card">
+        <div class="store-media domino-media">
+          <img loading="lazy" class="domino-photo" src="media/27.jpg" alt="F8 Domino Set: matte black box with embossed f8 logo and gold-foil swash, ivory tiles">
+          <span class="store-tag">New</span>
+        </div>
+        <div class="store-info">
+          <div class="eyebrow">Game night</div>
+          <h3>F8 Domino Set</h3>
+          <p>A full double-six set of 28 tiles in a matte black box with the f8 logo embossed on the lid, the swash in gold foil. Made for fellowship nights, family tables and friendly rivalries.</p>
+          <div class="store-row"><span class="store-price">€39,50</span><button type="button" class="btn btn-ghost" data-product="domino">Add to cart</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="lookbook">
+      <div class="lookbook-head"><div class="eyebrow">Wear it</div><p><span class="hint-hover">Hover over</span><span class="hint-tap">Tap</span> a photo to see the F8 merch in motion.</p></div>
+      <div class="lookbook-grid">
+        <figure class="look">
+          <div class="look-media" tabindex="0" aria-label="F8 Classic Tee · Black: play video">
+            <img class="look-poster" src="media/28.jpg" alt="F8 Classic Tee · Black — worn by a model" loading="lazy">
+            <video class="look-video" muted loop playsinline preload="none" src="media/29.mp4"></video>
+            <span class="look-hint"><span class="hint-hover">Hover to play</span><span class="hint-tap">Tap to play</span></span>
+          </div>
+          <figcaption><div><b>F8 Classic Tee · Black</b><span>Everyday fit, chest logo</span></div><button type="button" class="btn btn-ghost" data-product="tee" data-preset="tee-black">Add to cart</button></figcaption>
+        </figure>
+        <figure class="look">
+          <div class="look-media" tabindex="0" aria-label="F8 Classic Tee · White: play video">
+            <img class="look-poster" src="media/30.jpg" alt="F8 Classic Tee · White — worn by a model" loading="lazy">
+            <video class="look-video" muted loop playsinline preload="none" src="media/31.mp4"></video>
+            <span class="look-hint"><span class="hint-hover">Hover to play</span><span class="hint-tap">Tap to play</span></span>
+          </div>
+          <figcaption><div><b>F8 Classic Tee · White</b><span>Everyday fit, chest logo</span></div><button type="button" class="btn btn-ghost" data-product="tee" data-preset="tee-white">Add to cart</button></figcaption>
+        </figure>
+        <figure class="look">
+          <div class="look-media" tabindex="0" aria-label="F8 Classic Tee · Back: play video">
+            <img class="look-poster" src="media/32.jpg" alt="F8 Classic Tee · Back — worn by a model" loading="lazy">
+            <video class="look-video" muted loop playsinline preload="none" src="media/33.mp4"></video>
+            <span class="look-hint"><span class="hint-hover">Hover to play</span><span class="hint-tap">Tap to play</span></span>
+          </div>
+          <figcaption><div><b>F8 Classic Tee · Back</b><span>The swash back print</span></div><button type="button" class="btn btn-ghost" data-product="tee" data-preset="tee-black">Add to cart</button></figcaption>
+        </figure>
+        <figure class="look">
+          <div class="look-media" tabindex="0" aria-label="F8 Tote Bag: play video">
+            <img class="look-poster" src="media/34.jpg" alt="F8 Tote Bag — worn by a model" loading="lazy">
+            <video class="look-video" muted loop playsinline preload="none" src="media/35.mp4"></video>
+            <span class="look-hint"><span class="hint-hover">Hover to play</span><span class="hint-tap">Tap to play</span></span>
+          </div>
+          <figcaption><div><b>F8 Tote Bag</b><span>Natural canvas, f8 front</span></div><button type="button" class="btn btn-ghost" data-product="tote">Add to cart</button></figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="store-cta">
+      <button type="button" class="btn btn-primary" id="openCartBtn">View Cart <span class="cart-inline-count" data-cart-count>0</span></button>
+    </div>
+  </div>
+</section>
+
+<section class="give" id="give">
+  <div class="wrap">
+    <div class="eyebrow">Generosity</div>
+    <h2>Give toward<br>what God's doing here.</h2>
+    <p>Your generosity funds everything from kids ministry to local outreach. Scan the code below to give directly by bank transfer.</p>
+
+    <div class="give-widget">
+      <label for="giving-type">Choose what you're giving</label>
+      <select id="giving-type" aria-label="Choose giving type">
+        <option value="Tithe" selected>Tithe</option>
+        <option value="Offering">Offering</option>
+        <option value="Pledge">Pledge</option>
+      </select>
+
+      <div class="give-card">
+        <div class="give-qr-label">Scan to give</div>
+        <div id="qrcode"></div>
+        <div class="give-details">
+          <strong>KBC · BE56 7340 6526 9588</strong><br>
+          Beneficiary: F8 Church<br>
+          Reference: <span id="ref-text">Tithe</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="qrcode.js"></script>
+<script>
+  (function(){
+    var IBAN = "BE56734065269588";
+    var BENEFICIARY = "F8 Church";
+
+    function buildEpcPayload(reference) {
+      var lines = ["BCD", "002", "1", "SCT", "", BENEFICIARY, IBAN, "", "", "", reference];
+      return lines.join("\n");
+    }
+
+    function renderQr(reference) {
+      var el = document.getElementById("qrcode");
+      try {
+        var qr = qrcode(0, "M");
+        qr.addData(buildEpcPayload(reference));
+        qr.make();
+        el.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 4 });
+      } catch (e) {
+        el.textContent = "Could not generate QR code.";
+      }
+      document.getElementById("ref-text").textContent = reference;
+    }
+
+    document.getElementById("giving-type").addEventListener("change", function (e) {
+      renderQr(e.target.value);
+    });
+
+    renderQr("Tithe");
+  })();
+</script>
+
+<section id="location">
+  <div class="wrap location">
+    <div class="map-placeholder">
+      <iframe
+        src="https://maps.google.com/maps?q=Maantjessteenweg%2050%2C%202170%20Merksem%2C%20Belgium&z=15&output=embed"
+        title="F8 Church location"
+        style="width:100%; height:100%; border:0; filter:grayscale(1) invert(0.92) contrast(0.9);"
+        loading="lazy"
+        referrerpolicy="no-referrer-when-downgrade">
+      </iframe>
+    </div>
+    <div>
+      <div class="eyebrow">Visit us</div>
+      <h2 style="font-family:'Archivo Black'; font-size:clamp(30px,4vw,46px); text-transform:uppercase; margin-top:18px; margin-bottom:34px;">Find us on Sunday.</h2>
+      <div class="loc-row"><div class="k">Address</div><div class="v">Maantjessteenweg 50<br>2170 Merksem, Antwerp, Belgium</div></div>
+      <div class="loc-row"><div class="k">Services</div><div class="v">Sundays · 12:30 – 14:45</div></div>
+      <div class="loc-row"><div class="k">Bible Study</div><div class="v">Wednesdays · 19:00 – 20:30</div></div>
+      <div class="loc-row"><div class="k">Fellowship</div><div class="v">Every fortnight</div></div>
+      <div class="loc-row"><div class="k">Email</div><div class="v">admin@f8church.com</div></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-top">
+      <div>
+        <a href="#" class="logo"><img class="logo-mark" src="media/01.png" alt="F8 Church"></a>
+        <p style="color:var(--off-dim); font-size:14px; margin-top:16px; max-width:280px; line-height:1.6;">A community finding faith, together. Join us Sundays 12:30–14:45 in Merksem, Antwerp.</p>
+      </div>
+      <div class="footer-cols">
+        <div class="footer-col">
+          <h4>Visit</h4>
+          <a href="#plan-visit">Plan a Visit</a>
+          <a href="#location">Location</a>
+          <a href="#message">Messages</a>
+        </div>
+        <div class="footer-col">
+          <h4>Connect</h4>
+          <a href="https://f8manage.netlify.app/">The F8 Church app</a>
+          <a href="#ministries">Ministries</a>
+          <a href="#events">Events</a>
+          <a href="#store">Store</a>
+          <a href="#give">Give</a>
+        </div>
+        <div class="footer-col">
+          <h4>Follow</h4>
+          <a href="https://www.instagram.com/f8church" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.youtube.com/@f8church?si=usEar5Moza6_iFNN" target="_blank" rel="noopener">YouTube</a>
+          <a href="https://www.facebook.com/f8church" target="_blank" rel="noopener">Facebook</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2027 F8 Church. All rights reserved.</span>
+      <span>admin@f8church.com</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const header = document.getElementById('siteHeader');
+  window.addEventListener('scroll', () => {
+    header.classList.toggle('solid', window.scrollY > 40);
+  });
+
+  const burgerBtn = document.getElementById('burgerBtn');
+  const mobileMenu = document.getElementById('mobileMenu');
+  if (burgerBtn && mobileMenu) {
+    burgerBtn.addEventListener('click', () => {
+      const isOpen = mobileMenu.classList.toggle('open');
+      burgerBtn.classList.toggle('open', isOpen);
+      burgerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+    mobileMenu.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        mobileMenu.classList.remove('open');
+        burgerBtn.classList.remove('open');
+        burgerBtn.setAttribute('aria-expanded', 'false');
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (!mobileMenu.contains(e.target) && !burgerBtn.contains(e.target)) {
+        mobileMenu.classList.remove('open');
+        burgerBtn.classList.remove('open');
+        burgerBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+</script>
+
+<script>
+(function(){
+  var img=document.getElementById("siteFlyerImg"), box=document.getElementById("flyerLightbox"), boxImg=document.getElementById("flyerLightboxImg");
+  if(!img) return;
+  function openBox(){ boxImg.src=img.src; box.classList.add("open"); }
+  document.getElementById("siteFlyerOpen").addEventListener("click", openBox);
+  img.parentNode.addEventListener("click", openBox);
+  box.addEventListener("click", function(){ box.classList.remove("open"); });
+  document.addEventListener("keydown", function(e){ if(e.key==="Escape") box.classList.remove("open"); });
+
+  function setBg(){ img.parentNode.style.setProperty("--flyer-bg", 'url("'+img.src+'")'); }
+  setBg();
+  function show(src){ if(src && img.src!==src){ img.src=src; setBg(); } }
+
+  // The church team changes the flyer and events in the app; this page follows.
+  function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text) e.textContent=text; return e; }
+  function card(date,name,meta,url){ var c=el("div","event-card"); c.append(el("div","ec-date",date),el("h3","",name),el("p","meta",meta)); if(url){ var a=el("a","btn btn-ghost","I’m coming"); a.href=url; c.append(a); } return c; }
+  function part(ms,o){ o.timeZone="Europe/Brussels"; return new Intl.DateTimeFormat("en-GB",o).format(ms); }
+  function time(ms){ return part(ms,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"}); }
+  fetch("https://f8manage.netlify.app/site.json").then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(d){
+    show(d.flyer);
+    var ev=d.events, grid=document.getElementById("eventCards"), cards=[];
+    if(ev.length){
+      var e=ev[0], box=el("div","event-featured"), when=el("div","event-featured-date"), info=el("div","event-featured-info"), a=el("a","btn btn-primary","I’m coming →");
+      a.href=e.url;
+      when.append(el("div","efd-tag","Up Next"),el("div","efd-day",part(e.at,{day:"2-digit"})),el("div","efd-month",part(e.at,{month:"long"})+" · "+part(e.at,{weekday:"short"})));
+      info.append(el("h3","",e.title),el("p","meta",[time(e.at),e.place,e.details].filter(Boolean).join(" · ")),a);
+      box.append(when,info); document.getElementById("nextEvent").replaceChildren(box);
+    }
+    ev.slice(1,7).forEach(function(e){ cards.push(card(part(e.at,{weekday:"short",day:"numeric",month:"short"}),e.title,[time(e.at),e.place,e.details].filter(Boolean).join(" · "),e.url)); });
+    d.weekly.forEach(function(w){ cards.push(card(w.days,w.name,[w.time,w.about].filter(Boolean).join(" · "))); });
+    if(cards.length) grid.replaceChildren.apply(grid,cards);
+  }).catch(function(){});
+})();
+</script>
+
+<!-- ============ I'M NEW ============ -->
+<div class="newp" id="newPage" role="dialog" aria-modal="true" aria-label="I'm new at F8 Church">
+  <div class="newp-bar">
+    <img id="npLogo" alt="F8 Church">
+    <button type="button" class="newp-close" id="npClose"><span class="lbl">Back to site</span> ✕</button>
+  </div>
+
+  <section class="np-hero">
+    <div class="wrap">
+      <div class="eyebrow">I'm new</div>
+      <h1>Welcome<br><em>home.</em></h1>
+      <p class="lead">Whether you've followed Jesus for years or you're just curious, there's a seat for you at F8. Here's everything you need to know before your first Sunday — no surprises, no pressure.</p>
+      <div class="np-hero-ctas">
+        <a href="#np-plan" class="btn btn-primary" data-np-scroll>Let us know you're coming →</a>
+        <a href="#np-expect" class="btn btn-ghost" data-np-scroll>What to expect</a>
+      </div>
+      <div class="np-quick">
+        <div><div class="k">When</div><div class="v">Sundays<br>12:30 – 14:45</div></div>
+        <div><div class="k">Where</div><div class="v">Maantjessteenweg 50<br>2170 Merksem</div></div>
+        <div><div class="k">Language</div><div class="v">English</div></div>
+        <div><div class="k">Dress code</div><div class="v">Come as you are</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap np-welcome">
+      <div class="np-faces" id="npFaces"></div>
+      <div>
+        <p class="np-quote">"We're so glad you're thinking about visiting. F8 is a family — real people, honest faith and a whole lot of joy. Come as you are. We can't wait to meet you."</p>
+        <div class="np-sign">— Pastor Rich &amp; Lady Charlotte</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="np-expect">
+    <div class="wrap">
+      <div class="eyebrow">Your first Sunday</div>
+      <h2>What to expect.</h2>
+      <p class="lead">Our Sunday service runs about two hours and fifteen minutes. Here's how it usually flows.</p>
+      <div class="np-timeline">
+        <div class="np-t"><div class="when">Before 12:30</div><h3>Arrive &amp; get settled</h3><p>Come 10–15 minutes early. Our welcome team will greet you at the door and help you find a seat.</p></div>
+        <div class="np-t"><div class="when">12:30</div><h3>Worship</h3><p>We open with live praise and worship. Sing along, lift your hands or just take it in — whatever feels right.</p></div>
+        <div class="np-t"><div class="when">Middle</div><h3>The Word</h3><p>A Bible-based message from Pastor Rich or one of our ministers — practical, honest and full of hope.</p></div>
+        <div class="np-t"><div class="when">Toward the end</div><h3>Prayer</h3><p>A moment to respond. If you'd like someone to pray with you, our team is there for you.</p></div>
+        <div class="np-t"><div class="when">14:45</div><h3>Stay &amp; connect</h3><p>Hang around afterwards and meet a few people. It's the best way to feel at home.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">Good questions</div>
+      <h2>Things people ask.</h2>
+      <div class="np-faq">
+        <details><summary>What should I wear?</summary><p>Whatever you're comfortable in. You'll see everything from jeans and trainers to Sunday best. Nobody is judging your outfit.</p></details>
+        <details><summary>Is the service in English?</summary><p>Yes, our services are in English. Our church family comes from many nations and languages, so if English isn't your first language you'll be in good company. Just let our welcome team know and we'll help however we can.</p></details>
+        <details><summary>Can I bring my kids?</summary><p>Absolutely — children are part of the family. Tell us in the form below how many kids you're bringing and their ages, and we'll make sure you know where everything is when you arrive.</p></details>
+        <details><summary>How do I get there?</summary><p>We're at Maantjessteenweg 50, 2170 Merksem (Antwerp). You can come by car or public transport. <a href="https://www.google.com/maps/search/?api=1&query=Maantjessteenweg+50%2C+2170+Merksem%2C+Belgium" target="_blank" rel="noopener" style="color:var(--ember);">Open directions in Google Maps →</a></p></details>
+        <details><summary>Do I have to give or join anything?</summary><p>Not at all. You're our guest. There's no expectation to give, sign up or stand up and introduce yourself. Just come and see.</p></details>
+        <details><summary>What happens during the week?</summary><p>We meet for Bible Study every Wednesday from 19:00 to 20:30 and have a Fellowship Night every fortnight. There are also ministries for students, women, outreach and more — a great way to make friends once you've visited on a Sunday.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section id="np-plan">
+    <div class="wrap np-form-grid">
+      <div>
+        <div class="eyebrow">Plan your visit</div>
+        <h2>Let us know you're coming.</h2>
+        <p class="lead">It takes a minute. We'll keep an eye out for you so your first Sunday feels easy.</p>
+        <p class="lead" style="margin-top:10px;">Sundays 12:30 – 14:45 · Maantjessteenweg 50, 2170 Merksem</p>
+        <div class="np-perks">
+          <div><span class="ic">1</span><span><b>A personal welcome.</b> Someone from our team will meet you at the door.</span></div>
+          <div><span class="ic">2</span><span><b>A seat saved.</b> No awkward searching — we'll show you where to sit.</span></div>
+          <div><span class="ic">3</span><span><b>Help with your kids.</b> We'll show you around so your family settles in.</span></div>
+        </div>
+        <button type="button" class="np-more" id="npMore">New to F8? See what to expect →</button>
+      </div>
+      <div class="np-card" id="npCard">
+        <div id="npFormWrap">
+          <div class="np-row2">
+            <div class="np-field"><label for="npFirst">First name</label><input id="npFirst" autocomplete="given-name"><div class="np-err" id="npFirstErr">Please enter your name.</div></div>
+            <div class="np-field"><label for="npLast">Last name</label><input id="npLast" autocomplete="family-name"></div>
+          </div>
+          <div class="np-row2">
+            <div class="np-field"><label for="npEmail">Email</label><input id="npEmail" type="email" autocomplete="email"><div class="np-err" id="npEmailErr">Please enter a valid email.</div></div>
+            <div class="np-field"><label for="npPhone">Phone (optional)</label><input id="npPhone" type="tel" autocomplete="tel"></div>
+          </div>
+          <div class="np-field"><label for="npDate">Which Sunday?</label><select id="npDate"></select></div>
+          <div class="np-field"><label>Who's coming?</label>
+            <div class="np-row2">
+              <div class="np-field" style="margin:0;"><label for="npAdults" style="font-size:10px;">Adults</label><select id="npAdults"><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div>
+              <div class="np-field" style="margin:0;"><label for="npKids" style="font-size:10px;">Kids</label><select id="npKids"><option>0</option><option>1</option><option>2</option><option>3</option><option>4+</option></select></div>
+            </div>
+          </div>
+          <div class="np-field" id="npKidsAgesWrap" style="display:none;"><label for="npKidsAges">Kids' ages</label><input id="npKidsAges" placeholder="e.g. 4 and 9"></div>
+          <div class="np-field"><label>How did you hear about us?</label>
+            <div class="np-chips" id="npHeard">
+              <button type="button" class="np-chip">A friend</button><button type="button" class="np-chip">Instagram</button><button type="button" class="np-chip">YouTube</button><button type="button" class="np-chip">Google</button><button type="button" class="np-chip">Walked past</button><button type="button" class="np-chip">Other</button>
+            </div>
+          </div>
+          <div class="np-field"><label for="npPrayer">Anything we can pray for? (optional)</label><textarea id="npPrayer" rows="3"></textarea></div>
+          <button type="button" class="btn btn-primary np-submit" id="npSubmit">Plan my visit →</button>
+          <p class="np-fine">We'll only use your details to welcome you. No spam, ever.</p>
+        </div>
+        <div class="np-done" id="npDone" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">After your visit</div>
+      <h2>Find your place.</h2>
+      <div class="np-next">
+        <a href="#ministries" data-np-leave><div class="n">01</div><h3>Ministries</h3><p>Students, women, outreach and more — find people to grow with.</p><div class="go">Explore →</div></a>
+        <a href="#events" data-np-leave><div class="n">02</div><h3>Events</h3><p>See what's coming up this month and bring a friend along.</p><div class="go">See events →</div></a>
+        <a href="#message" data-np-leave><div class="n">03</div><h3>Watch a message</h3><p>Get a feel for F8 before you come by watching a recent sermon.</p><div class="go">Watch →</div></a>
+        <a href="#location" data-np-leave><div class="n">04</div><h3>Find us</h3><p>Maantjessteenweg 50, Merksem — map and directions.</p><div class="go">Directions →</div></a>
+      </div>
+    </div>
+  </section>
+
+  <div class="np-foot">Questions before you come? Email us at <a href="mailto:admin@f8church.com" style="color:var(--ember);">admin@f8church.com</a></div>
+</div>
+
+<script>
+(function(){
+  var page=document.getElementById("newPage"); if(!page) return;
+  var CHURCH_EMAIL="admin@f8church.com";
+  var lastHash="";
+
+  // Reuse images already on the site (no duplicate downloads)
+  var logo=document.querySelector("header .logo-mark"); if(logo) document.getElementById("npLogo").src=logo.src;
+  var faces=document.getElementById("npFaces");
+  ["Pastor Rich","Lady Charlotte"].forEach(function(n){
+    var src=document.querySelector('#pastors img[alt="'+n+'"]');
+    if(src){ var i=document.createElement("img"); i.src=src.src; i.alt=n; faces.appendChild(i); }
+  });
+
+  function open(formOnly){ page.classList.toggle("form-only", !!formOnly); page.classList.add("open"); document.body.classList.add("newp-lock"); page.scrollTop=0;
+    var mm=document.getElementById("mobileMenu"); if(mm) mm.classList.remove("open"); }
+  function close(){ page.classList.remove("open"); document.body.classList.remove("newp-lock"); }
+  function sync(){ if(location.hash==="#im-new") open(false); else if(location.hash==="#plan-visit") open(true); else close(); }
+  window.addEventListener("hashchange", sync);
+  document.querySelectorAll('a[href="#im-new"], a[href="#plan-visit"]').forEach(function(a){
+    a.addEventListener("click", function(e){
+      e.preventDefault(); var h=a.getAttribute("href");
+      if(location.hash!==h){ history.pushState(null,"",h); }
+      open(h==="#plan-visit");
+    });
+  });
+  document.getElementById("npMore").addEventListener("click", function(){
+    history.replaceState(null,"","#im-new"); page.classList.remove("form-only"); page.scrollTop=0;
+  });
+  function leave(target){
+    close();
+    try{ history.replaceState(null,"",target||location.pathname+location.search); }catch(e){}
+    if(target){ var el=document.querySelector(target); if(el) setTimeout(function(){ el.scrollIntoView({behavior:"smooth"}); },60); }
+  }
+  document.getElementById("npClose").addEventListener("click", function(){ leave(null); });
+  document.addEventListener("keydown", function(e){ if(e.key==="Escape" && page.classList.contains("open")) leave(null); });
+  page.querySelectorAll("[data-np-leave]").forEach(function(a){ a.addEventListener("click", function(e){ e.preventDefault(); leave(a.getAttribute("href")); }); });
+  page.querySelectorAll("[data-np-scroll]").forEach(function(a){ a.addEventListener("click", function(e){ e.preventDefault(); var t=page.querySelector(a.getAttribute("href")); if(t){ page.scrollTo({top:t.offsetTop-70, behavior:"smooth"}); } }); });
+  sync();
+
+  // Next 6 Sundays
+  var sel=document.getElementById("npDate"), d=new Date(); d.setHours(12,0,0,0);
+  var add=(7-d.getDay())%7; var now=new Date();
+  if(add===0 && (now.getHours()>12 || (now.getHours()===12 && now.getMinutes()>=30))) add=7;
+  d.setDate(d.getDate()+add);
+  for(var i=0;i<6;i++){
+    var o=document.createElement("option"), x=new Date(d); x.setDate(d.getDate()+7*i);
+    o.value=x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
+    o.textContent=(i===0&&add<7&&add>=0&&x.toDateString()===new Date(now.getFullYear(),now.getMonth(),now.getDate()+add).toDateString()&&add<=6? (add===0?"Today · ":"This Sunday · "):"")+x.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
+    sel.appendChild(o);
+  }
+  var notSure=document.createElement("option"); notSure.value=""; notSure.textContent="Not sure yet"; sel.appendChild(notSure);
+
+  var kids=document.getElementById("npKids");
+  kids.addEventListener("change", function(){ document.getElementById("npKidsAgesWrap").style.display = kids.value!=="0" ? "block":"none"; });
+  var heard="";
+  document.querySelectorAll("#npHeard .np-chip").forEach(function(c){
+    c.addEventListener("click", function(){ document.querySelectorAll("#npHeard .np-chip").forEach(function(x){x.classList.remove("active");}); c.classList.add("active"); heard=c.textContent; });
+  });
+
+
+  function v(id){ return document.getElementById(id).value.trim(); }
+  function flag(id,bad){ document.getElementById(id).classList.toggle("err",bad); document.getElementById(id+"Err").classList.toggle("show",bad); }
+
+  document.getElementById("npSubmit").addEventListener("click", function(){
+    var first=v("npFirst"), email=v("npEmail");
+    var badName=first.length<1, badEmail=!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    flag("npFirst",badName); flag("npEmail",badEmail);
+    if(badName||badEmail){ (badName?document.getElementById("npFirst"):document.getElementById("npEmail")).focus(); return; }
+    var visit={
+      firstName:first, lastName:v("npLast"), email:email, phone:v("npPhone"),
+      sunday:sel.value, sundayLabel:sel.options[sel.selectedIndex].textContent.replace(/^(Today|This Sunday) · /,""),
+      adults:v("npAdults"), kids:v("npKids"), kidsAges:v("npKidsAges"), heard:heard, prayer:v("npPrayer"),
+      createdAt:new Date().toISOString()
+    };
+
+    var body=["Hi F8 Church,","","I'm planning to visit!","",
+      "Name: "+first+" "+visit.lastName, "Email: "+email, visit.phone?"Phone: "+visit.phone:null,
+      "Sunday: "+(visit.sunday?visit.sundayLabel:"Not sure yet"),
+      "Coming: "+visit.adults+" adult(s), "+visit.kids+" kid(s)"+(visit.kidsAges?" (ages "+visit.kidsAges+")":""),
+      heard?"Heard about F8 via: "+heard:null,
+      visit.prayer?"\nPrayer request: "+visit.prayer:null,"","See you Sunday!"].filter(function(x){return x!==null;}).join("\n");
+    var mail="mailto:"+CHURCH_EMAIL+"?subject="+encodeURIComponent("New visitor: "+first+" "+visit.lastName+(visit.sunday?" — "+visit.sundayLabel:""))+"&body="+encodeURIComponent(body);
+    var cal="";
+    if(visit.sunday){
+      var ds=visit.sunday.replace(/-/g,"");
+      cal="https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent("Sunday service at F8 Church")+
+        "&dates="+ds+"T123000/"+ds+"T144500&ctz=Europe/Brussels&location="+encodeURIComponent("Maantjessteenweg 50, 2170 Merksem, Belgium")+
+        "&details="+encodeURIComponent("Arrive 10–15 minutes early — our welcome team will meet you at the door.");
+    }
+    document.getElementById("npFormWrap").hidden=true;
+    var done=document.getElementById("npDone"); done.hidden=false;
+    done.innerHTML='<div class="tick">✓</div><h3>See you soon, '+first.replace(/[<>&"]/g,"")+'!</h3>'+
+      '<p>'+(visit.sunday?'We\'ll be looking out for you on <b style="color:var(--off)">'+visit.sundayLabel+'</b> at 12:30.':'Come any Sunday at 12:30 — we\'ll be looking out for you.')+'</p>'+
+      '<p>Tap below to send us your details so our welcome team knows you\'re coming.</p>'+
+      '<a class="btn btn-primary" href="'+mail+'">Send to our welcome team →</a>'+
+      (cal?'<a class="btn btn-ghost" href="'+cal+'" target="_blank" rel="noopener">Add to Google Calendar</a>':'')+
+      '<a class="btn btn-ghost" href="https://www.google.com/maps/search/?api=1&query=Maantjessteenweg+50%2C+2170+Merksem%2C+Belgium" target="_blank" rel="noopener">Get directions</a>';
+  });
+})();
+</script>
+
+<script>
+document.querySelectorAll('[data-preset]').forEach(function(b){
+  b.addEventListener('pointerdown', function(){ var r=document.getElementById(b.getAttribute('data-preset')); if(r) r.checked=true; });
+  b.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ var r=document.getElementById(b.getAttribute('data-preset')); if(r) r.checked=true; } });
+});
+</script>
+
+<script>
+document.querySelectorAll('.look-media').forEach(function(m){
+  var v=m.querySelector('video'); if(!v) return;
+  var canHover=window.matchMedia && window.matchMedia('(hover:hover)').matches;
+  function play(){ m.classList.add('playing'); var p=v.play(); if(p&&p.catch) p.catch(function(){ m.classList.remove('playing'); }); }
+  function stop(){ v.pause(); try{ v.currentTime=0; }catch(e){} m.classList.remove('playing'); }
+  m.addEventListener('mouseenter', function(){ if(canHover) play(); });
+  m.addEventListener('mouseleave', function(){ if(canHover) stop(); });
+  m.addEventListener('click', function(){ if(!canHover){ m.classList.contains('playing') ? stop() : play(); } });
+  m.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); m.classList.contains('playing') ? stop() : play(); } });
+  m.addEventListener('blur', stop);
+});
+</script>
+
+<!-- ============ SHOP: CART + CHECKOUT ============ -->
+<button type="button" class="cart-fab" id="cartFab" aria-label="Open cart">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1.2 12.1a1 1 0 0 1-1 .9H8.2a1 1 0 0 1-1-.9L6 7z"/><path d="M9 7V5.5a3 3 0 0 1 6 0V7"/></svg>
+  <span class="cart-badge" data-cart-count>0</span>
+</button>
+<div class="shop-overlay" id="shopOverlay"></div>
+
+<div class="pick-modal" id="pickModal" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+  <button type="button" class="x-btn" data-close aria-label="Close">×</button>
+  <div class="eyebrow">F8 Merch</div>
+  <h3 id="pickTitle" style="margin-top:14px;"></h3>
+  <div class="pick-price" id="pickPrice"></div>
+  <div id="pickOptions"></div>
+  <div class="opt-label">Quantity</div>
+  <div class="qty"><button type="button" id="pickMinus" aria-label="Less">−</button><span id="pickQty">1</span><button type="button" id="pickPlus" aria-label="More">+</button></div>
+  <button type="button" class="btn btn-primary" id="pickAdd">Add to cart</button>
+</div>
+
+<aside class="cart-drawer" id="cartDrawer" role="dialog" aria-modal="true" aria-labelledby="cdTitle">
+  <div class="cd-head">
+    <button type="button" class="x-btn" data-close aria-label="Close">×</button>
+    <div class="eyebrow" id="cdEyebrow">Step 1 of 3</div>
+    <h3 id="cdTitle" style="margin-top:10px;">Your cart</h3>
+    <div class="cd-steps"><span></span><span></span><span></span></div>
+  </div>
+  <div class="cd-body" id="cdBody"></div>
+  <div class="cd-foot" id="cdFoot"></div>
+</aside>
+<div class="shop-toast" id="shopToast"></div>
+
+<script>
+(function(){
+  /* ---- Settings: edit these to change the shop ---- */
+  var SHOP = {
+    iban: "BE56734065269588",
+    ibanPretty: "BE56 7340 6526 9588",
+    bank: "KBC",
+    beneficiary: "F8 Church",
+    email: "admin@f8church.com",
+    deliveryFee: 6.50,
+    /* Card / Bancontact / Apple Pay: paste your Mollie "Open amount" reusable
+       payment link here (e.g. "https://payment-links.mollie.com/payment/XXXX").
+       Leave empty to hide the card option. */
+    mollieLink: ""
+  };
+  var payMethod = "bank";
+  var PRODUCTS = {
+    tee:      { name:"F8 Classic Tee", price:25, sizes:["S","M","L","XL","XXL"],
+                colors:[["black","Black","#18181a"],["white","White","#f0efea"]], radio:"tee-color", prefix:"tee-" },
+    pullover: { name:"F8 Pullover",    price:45, sizes:["S","M","L","XL","XXL"],
+                colors:[["blue","Royal Blue","#2747c7"],["black","Black","#111"],["purple","Purple","#6b3fa0"],["white","White","#f2f2f2"],["red","Red","#c8202b"]] },
+    cap:      { name:"F8 Dad Cap",     price:20,
+                colors:[["blue","Royal Blue","#2747c7"],["black","Black","#111"],["purple","Purple","#6b3fa0"],["white","White","#f2f2f2"],["red","Red","#c8202b"]], radio:"cap-color", prefix:"cap-" },
+    domino:   { name:"F8 Domino Set",  price:39.5 },
+    tote:     { name:"F8 Tote Bag",    price:15,
+                colors:[["natural","Natural","#e5dcc6"],["black","Black","#111"]], radio:"tote-color", prefix:"tote-" }
+  };
+
+  /* ---- State ---- */
+  var cart = [];
+  var step = 1;
+  var customer = { name:"", email:"", phone:"", method:"pickup", street:"", city:"", notes:"" };
+  var order = null;
+  try { cart = JSON.parse(localStorage.getItem("f8cart") || "[]") || []; } catch(e){ cart = []; }
+  function save(){ try { localStorage.setItem("f8cart", JSON.stringify(cart)); } catch(e){} }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var euro = function(n){ return "€" + n.toFixed(2).replace(".", ","); };
+  var esc = function(t){ var d=document.createElement("div"); d.textContent=t==null?"":String(t); return d.innerHTML; };
+  function count(){ return cart.reduce(function(a,i){ return a+i.qty; },0); }
+  function subtotal(){ return cart.reduce(function(a,i){ return a+i.qty*PRODUCTS[i.id].price; },0); }
+  function fee(){ return customer.method==="delivery" ? SHOP.deliveryFee : 0; }
+  function variantLabel(i){ return [i.color && PRODUCTS[i.id].colors.filter(function(c){return c[0]===i.color;})[0][1], i.size].filter(Boolean).join(" · "); }
+
+  function toast(msg){ var t=$("shopToast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(function(){ t.classList.remove("show"); },1800); }
+  function refreshCount(){
+    var n=count();
+    document.querySelectorAll("[data-cart-count]").forEach(function(el){ el.textContent=n; });
+    $("cartFab").classList.toggle("show", n>0);
+  }
+
+  /* ---- Overlay / open-close ---- */
+  var overlay=$("shopOverlay"), modal=$("pickModal"), drawer=$("cartDrawer");
+  function lock(on){ document.body.classList.toggle("shop-lock", on); }
+  function closeAll(){
+    modal.classList.remove("open"); drawer.classList.remove("open"); overlay.classList.remove("open"); lock(false);
+    if (step===4){ step=1; order=null; }
+  }
+  overlay.addEventListener("click", closeAll);
+  document.querySelectorAll("[data-close]").forEach(function(b){ b.addEventListener("click", closeAll); });
+  document.addEventListener("keydown", function(e){ if(e.key==="Escape") closeAll(); });
+
+  /* ---- Product picker ---- */
+  var pick = null;
+  function openPicker(id){
+    var p=PRODUCTS[id]; pick={ id:id, qty:1, size:null, color:null };
+    if (p.colors){
+      var checked=document.querySelector('input[name="'+(p.radio||"pullover-color")+'"]:checked');
+      pick.color = checked ? checked.id.replace(p.prefix||"pv-","") : p.colors[0][0];
+    }
+    $("pickTitle").textContent=p.name;
+    $("pickPrice").textContent=euro(p.price);
+    $("pickQty").textContent="1";
+    var html="";
+    if (p.colors){
+      html+='<div class="opt-label">Colour</div><div class="opt-row">'+p.colors.map(function(c){
+        return '<button type="button" class="opt-btn'+(c[0]===pick.color?' active':'')+'" data-opt="color" data-val="'+c[0]+'"><span class="dot" style="background:'+c[2]+'"></span>'+c[1]+'</button>';
+      }).join("")+'</div>';
+    }
+    if (p.sizes){
+      html+='<div class="opt-label">Size</div><div class="opt-row">'+p.sizes.map(function(sz){
+        return '<button type="button" class="opt-btn" data-opt="size" data-val="'+sz+'">'+sz+'</button>';
+      }).join("")+'</div><div class="f-err" id="sizeErr">Please choose a size.</div>';
+    } else {
+      html+='<div class="opt-label">Size</div><div style="color:var(--off-dim);font-size:14px;">One size</div>';
+    }
+    $("pickOptions").innerHTML=html;
+    $("pickOptions").querySelectorAll(".opt-btn").forEach(function(b){
+      b.addEventListener("click", function(){
+        var k=b.getAttribute("data-opt");
+        $("pickOptions").querySelectorAll('[data-opt="'+k+'"]').forEach(function(x){ x.classList.remove("active"); });
+        b.classList.add("active"); pick[k]=b.getAttribute("data-val");
+        if (k==="size" && $("sizeErr")) $("sizeErr").classList.remove("show");
+      });
+    });
+    modal.classList.add("open"); overlay.classList.add("open"); lock(true);
+  }
+  $("pickMinus").addEventListener("click", function(){ pick.qty=Math.max(1,pick.qty-1); $("pickQty").textContent=pick.qty; });
+  $("pickPlus").addEventListener("click", function(){ pick.qty=Math.min(20,pick.qty+1); $("pickQty").textContent=pick.qty; });
+  $("pickAdd").addEventListener("click", function(){
+    var p=PRODUCTS[pick.id];
+    if (p.sizes && !pick.size){ $("sizeErr").classList.add("show"); return; }
+    var key=[pick.id,pick.color||"",pick.size||""].join("|");
+    var ex=cart.filter(function(i){ return i.key===key; })[0];
+    if (ex) ex.qty=Math.min(20,ex.qty+pick.qty); else cart.push({ key:key, id:pick.id, color:pick.color, size:pick.size, qty:pick.qty });
+    save(); refreshCount(); closeAll();
+    var fab=$("cartFab"); fab.classList.remove("bump"); void fab.offsetWidth; fab.classList.add("bump");
+    toast(p.name+" added to cart");
+  });
+  document.querySelectorAll("[data-product]").forEach(function(b){
+    b.addEventListener("click", function(){ openPicker(b.getAttribute("data-product")); });
+  });
+
+  /* ---- Drawer steps ---- */
+  function openCart(){ if(step===4){ step=1; order=null; } render(); drawer.classList.add("open"); overlay.classList.add("open"); lock(true); }
+  $("cartFab").addEventListener("click", openCart);
+  $("openCartBtn").addEventListener("click", openCart);
+
+  function setHead(eyebrow, title){
+    $("cdEyebrow").textContent=eyebrow; $("cdTitle").textContent=title;
+    drawer.querySelectorAll(".cd-steps span").forEach(function(s,i){ s.classList.toggle("on", i < Math.min(step,3)); });
+  }
+  function totalsHtml(){
+    var h='<div class="sum-row"><span>Subtotal</span><span>'+euro(subtotal())+'</span></div>';
+    if (step>1) h+='<div class="sum-row"><span>'+(customer.method==="delivery"?"Delivery (Belgium)":"Pickup at church")+'</span><span>'+(fee()?euro(fee()):"Free")+'</span></div>';
+    h+='<div class="sum-row total"><span>Total</span><span>'+euro(subtotal()+(step>1?fee():0))+'</span></div>';
+    return h;
+  }
+
+  function render(){
+    var body=$("cdBody"), foot=$("cdFoot");
+    if (step===1){
+      setHead("Step 1 of 3","Your cart");
+      if (!cart.length){
+        body.innerHTML='<div class="cart-empty">Your cart is empty.<br>Browse the store and add something you love.</div>';
+        foot.innerHTML='<button type="button" class="btn btn-primary" id="goShop">Back to store</button>';
+        $("goShop").onclick=function(){ closeAll(); document.getElementById("store").scrollIntoView({behavior:"smooth"}); };
+        return;
+      }
+      body.innerHTML=cart.map(function(i,idx){
+        var p=PRODUCTS[i.id];
+        return '<div class="cart-item"><div class="ci-name">'+esc(p.name)+'</div><div class="ci-price">'+euro(p.price*i.qty)+'</div>'+
+          '<div class="ci-meta">'+esc(variantLabel(i)||"One size")+' · '+euro(p.price)+' each</div>'+
+          '<div class="ci-actions"><div class="qty"><button type="button" data-dec="'+idx+'">−</button><span>'+i.qty+'</span><button type="button" data-inc="'+idx+'">+</button></div>'+
+          '<button type="button" class="ci-remove" data-rm="'+idx+'">Remove</button></div></div>';
+      }).join("");
+      body.querySelectorAll("[data-dec]").forEach(function(b){ b.onclick=function(){ var i=cart[+b.dataset.dec]; i.qty--; if(i.qty<1) cart.splice(+b.dataset.dec,1); save(); refreshCount(); render(); }; });
+      body.querySelectorAll("[data-inc]").forEach(function(b){ b.onclick=function(){ var i=cart[+b.dataset.inc]; i.qty=Math.min(20,i.qty+1); save(); refreshCount(); render(); }; });
+      body.querySelectorAll("[data-rm]").forEach(function(b){ b.onclick=function(){ cart.splice(+b.dataset.rm,1); save(); refreshCount(); render(); }; });
+      foot.innerHTML=totalsHtml()+'<button type="button" class="btn btn-primary" id="toDetails">Checkout →</button>';
+      $("toDetails").onclick=function(){ step=2; render(); };
+    }
+    else if (step===2){
+      setHead("Step 2 of 3","Your details");
+      body.innerHTML=
+        field("cName","Full name","text",customer.name,"name")+
+        field("cEmail","Email","email",customer.email,"email")+
+        field("cPhone","Phone (optional)","tel",customer.phone,"tel")+
+        '<div class="opt-label" style="margin-top:8px;">How do you want it?</div>'+
+        '<label class="ful-opt'+(customer.method==="pickup"?" active":"")+'"><input type="radio" name="ful" value="pickup"'+(customer.method==="pickup"?" checked":"")+'><div><b>Pickup at church</b><small>Collect after a Sunday service — Maantjessteenweg 50, Merksem</small></div><span class="fee">Free</span></label>'+
+        '<label class="ful-opt'+(customer.method==="delivery"?" active":"")+'"><input type="radio" name="ful" value="delivery"'+(customer.method==="delivery"?" checked":"")+'><div><b>Delivery in Belgium</b><small>Shipped once your payment is received</small></div><span class="fee">'+euro(SHOP.deliveryFee)+'</span></label>'+
+        '<div id="addressFields" class="'+(customer.method==="delivery"?"show":"")+'" style="margin-top:14px;">'+
+          field("cStreet","Street & number","text",customer.street,"street-address")+
+          field("cCity","Postcode & city","text",customer.city,"address-level2")+
+        '</div>'+
+        '<div class="f-field" style="margin-top:6px;"><label for="cNotes">Note (optional)</label><textarea id="cNotes" rows="2">'+esc(customer.notes)+'</textarea></div>';
+      body.querySelectorAll('input[name="ful"]').forEach(function(r){
+        r.onchange=function(){
+          customer.method=r.value;
+          body.querySelectorAll(".ful-opt").forEach(function(l){ l.classList.toggle("active", l.contains(body.querySelector('input[name="ful"]:checked'))); });
+          $("addressFields").classList.toggle("show", r.value==="delivery");
+          $("cdFoot").querySelector(".sum-wrap").innerHTML=totalsHtml();
+        };
+      });
+      foot.innerHTML='<div class="sum-wrap">'+totalsHtml()+'</div><button type="button" class="btn btn-primary" id="toPay">Continue to payment →</button><button type="button" class="btn btn-ghost" id="backCart">← Back to cart</button>';
+      $("backCart").onclick=function(){ readForm(); step=1; render(); };
+      $("toPay").onclick=function(){ readForm(); if (validate()){ createOrder(); step=3; render(); } };
+    }
+    else if (step===3){
+      var hasCard = !!SHOP.mollieLink;
+      if (!hasCard) payMethod="bank";
+      setHead("Step 3 of 3", payMethod==="card" ? "Pay by card" : "Pay by bank app");
+      var tabs = hasCard ? '<div class="pay-tabs"><button type="button" class="opt-btn'+(payMethod==="bank"?" active":"")+'" data-pm="bank">Bank app <small>No fees</small></button><button type="button" class="opt-btn'+(payMethod==="card"?" active":"")+'" data-pm="card">Card · Bancontact <small>Apple Pay, Visa, Mastercard</small></button></div>' : "";
+      if (payMethod==="card"){
+        body.innerHTML= tabs +
+          '<div class="pay-ref"><div class="k">Order</div><div class="v">'+order.ref+'</div><div class="pay-amount">'+euro(order.total)+'</div></div>'+
+          '<p class="pay-hint">You\'ll be taken to our secure Mollie checkout. Enter <b>exactly '+euro(order.total)+'</b> and add your order number <b>'+order.ref+'</b> if asked.</p>'+
+          '<div class="pay-details">'+pdRow("Amount",euro(order.total),order.total.toFixed(2))+pdRow("Order",order.ref)+'</div>'+
+          '<a class="btn btn-primary" style="width:100%;justify-content:center;margin-top:18px;" href="'+esc(SHOP.mollieLink)+'" target="_blank" rel="noopener">Pay '+euro(order.total)+' securely →</a>'+
+          '<div class="pay-note">Payments are processed by Mollie — F8 Church never sees your card details. Come back to this tab when you\'re done.</div>';
+      } else body.innerHTML= tabs +
+        '<div class="pay-ref"><div class="k">Order</div><div class="v">'+order.ref+'</div><div class="pay-amount">'+euro(order.total)+'</div></div>'+
+        '<div class="pay-qr" id="payQr"></div>'+
+        '<p class="pay-hint">Open your banking app (KBC, Belfius, ING, BNP Paribas Fortis, Argenta…), choose <b>scan to pay</b> and point it at the code. Amount and reference fill in automatically.</p>'+
+        '<div class="pay-details">'+
+          pdRow("Beneficiary",SHOP.beneficiary)+
+          pdRow("IBAN",SHOP.ibanPretty,SHOP.iban)+
+          pdRow("Amount",euro(order.total),order.total.toFixed(2))+
+          pdRow("Message",order.message)+
+        '</div>'+
+        '<div class="pay-note">Paying on a computer? Copy the details above into your bank. Please always include the message so we can match your payment to your order.</div>';
+      if (payMethod==="bank") renderQr($("payQr"), order);
+      bindCopy(body);
+      body.querySelectorAll("[data-pm]").forEach(function(b){ b.onclick=function(){ payMethod=b.getAttribute("data-pm"); render(); }; });
+      foot.innerHTML='<button type="button" class="btn btn-primary" id="paidBtn">I\'ve paid ✓</button><button type="button" class="btn btn-ghost" id="backDetails">← Edit details</button>';
+      $("backDetails").onclick=function(){ step=2; render(); };
+      $("paidBtn").onclick=function(){ order.payMethod=payMethod; order.emailBody=order.emailBody.replace("paid by bank transfer", payMethod==="card" ? "paid by card/Bancontact (Mollie)" : "paid by bank transfer"); step=4; cart=[]; save(); refreshCount(); render(); };
+    }
+    else if (step===4){
+      setHead("Done","Thank you!");
+      drawer.querySelectorAll(".cd-steps span").forEach(function(s){ s.classList.add("on"); });
+      var mail="mailto:"+SHOP.email+"?subject="+encodeURIComponent("Store order "+order.ref)+"&body="+encodeURIComponent(order.emailBody);
+      body.innerHTML='<div class="done-wrap"><div class="done-check">✓</div><h3>Order '+order.ref+'</h3>'+
+        '<p>Thank you for supporting F8 Church! As soon as your '+(order.payMethod==="card"?"payment":"transfer")+' of <b>'+euro(order.total)+'</b> arrives, we\'ll get your order ready'+(order.method==="delivery"?" and ship it to you.":" — collect it after a Sunday service.")+'</p>'+
+        '<p>To be sure we have your details, send us your order summary with one tap:</p>'+
+        '<div class="pay-details">'+pdRow("Order",order.ref)+pdRow("Total",euro(order.total))+'</div></div>';
+      bindCopy(body);
+      foot.innerHTML='<a class="btn btn-primary" href="'+mail+'">Email my order to F8 →</a><button type="button" class="btn btn-ghost" id="doneClose">Back to the site</button>';
+      $("doneClose").onclick=closeAll;
+    }
+  }
+
+  function field(id,label,type,val,ac){
+    return '<div class="f-field"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+type+'" value="'+esc(val)+'" autocomplete="'+ac+'"><div class="f-err" id="'+id+'Err"></div></div>';
+  }
+  function pdRow(k,v,copy){
+    return '<div class="pd-row"><span class="k">'+k+'</span><span class="v">'+esc(v)+'</span><button type="button" class="copy-btn" data-copy="'+esc(copy||v)+'">Copy</button></div>';
+  }
+  function bindCopy(root){
+    root.querySelectorAll("[data-copy]").forEach(function(b){
+      b.onclick=function(){
+        var txt=b.getAttribute("data-copy");
+        var ok=function(){ b.textContent="Copied"; b.classList.add("done"); setTimeout(function(){ b.textContent="Copy"; b.classList.remove("done"); },1500); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, function(){ fallbackCopy(txt); ok(); });
+        else { fallbackCopy(txt); ok(); }
+      };
+    });
+  }
+  function fallbackCopy(t){ var a=document.createElement("textarea"); a.value=t; a.style.position="fixed"; a.style.opacity="0"; document.body.appendChild(a); a.select(); try{document.execCommand("copy");}catch(e){} a.remove(); }
+
+  function readForm(){
+    var g=function(id){ var el=$(id); return el ? el.value.trim() : ""; };
+    customer.name=g("cName"); customer.email=g("cEmail"); customer.phone=g("cPhone");
+    customer.street=g("cStreet"); customer.city=g("cCity"); customer.notes=g("cNotes");
+  }
+  function validate(){
+    var ok=true;
+    function req(id,cond,msg){ var el=$(id), er=$(id+"Err"); if(!el) return; var bad=!cond; el.classList.toggle("err",bad); er.textContent=msg; er.classList.toggle("show",bad); if(bad) ok=false; }
+    req("cName", customer.name.length>=2, "Please enter your name.");
+    req("cEmail", /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email), "Please enter a valid email.");
+    if (customer.method==="delivery"){
+      req("cStreet", customer.street.length>=4, "Please enter your street and number.");
+      req("cCity", /\d{4}/.test(customer.city), "Please enter postcode and city.");
+    }
+    return ok;
+  }
+
+  function createOrder(){
+    var chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", code="";
+    for (var i=0;i<5;i++) code+=chars[Math.floor(Math.random()*chars.length)];
+    var ref="F8-"+code;
+    var short={ tee:"Tee", pullover:"Pullover", cap:"Cap", tote:"Tote", domino:"Domino" };
+    var items=cart.map(function(i){
+      var c=i.color ? PRODUCTS[i.id].colors.filter(function(x){return x[0]===i.color;})[0][1].replace("Royal ","") : "";
+      return i.qty+"x "+short[i.id]+(c?" "+c:"")+(i.size?" "+i.size:"");
+    });
+    var message=(ref+" "+customer.name+" | "+items.join(", ")+" | "+(customer.method==="delivery"?"Delivery":"Pickup")).replace(/[^\x20-\x7E]/g,"");
+    if (message.length>140) message=message.slice(0,139)+"~";
+    var total=subtotal()+fee();
+    var lines=cart.map(function(i){ var p=PRODUCTS[i.id]; return "- "+i.qty+" x "+p.name+(variantLabel(i)?" ("+variantLabel(i)+")":"")+"  "+euro(p.price*i.qty); });
+    var emailBody=["Hi F8 Church,","","I've placed a store order and paid by bank transfer.","","Order: "+ref,
+      "Name: "+customer.name,"Email: "+customer.email,(customer.phone?"Phone: "+customer.phone:null),"",
+      "Items:"].concat(lines).concat(["",
+      "Subtotal: "+euro(subtotal()),
+      (customer.method==="delivery"?"Delivery: "+euro(fee()):"Pickup at church: free"),
+      "Total paid: "+euro(total),"",
+      (customer.method==="delivery"?"Deliver to: "+customer.street+", "+customer.city:"I'll collect it after a Sunday service."),
+      (customer.notes?"Note: "+customer.notes:null),"","God bless!"]).filter(function(x){return x!==null;}).join("\n");
+    order={ ref:ref, total:total, message:message, method:customer.method, emailBody:emailBody };
+  }
+
+  function renderQr(el, o){
+    var payload=["BCD","002","1","SCT","",SHOP.beneficiary,SHOP.iban,"EUR"+o.total.toFixed(2),"","",o.message].join("\n");
+    try {
+      var qr=qrcode(0,"M"); qr.addData(payload); qr.make();
+      el.innerHTML=qr.createSvgTag({ cellSize:6, margin:2 });
+    } catch(e){ el.style.background="none"; el.innerHTML='<p class="pay-hint">QR code unavailable — please use the details below.</p>'; }
+  }
+
+  refreshCount();
+})();
+</script>
+</body>
+</html>

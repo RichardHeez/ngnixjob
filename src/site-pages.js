@@ -81,6 +81,14 @@ export function sitePages(app, { db, page, go, need, text, when, now, admin, any
       ${rows.map((e) => h`<section class="event"><p class="date">${when(req, e.starts_at, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</p><h2>${e.title}</h2>${e.place && h`<p class="muted">${e.place}</p>`}${e.details && h`<p class="pre">${e.details.length > 240 ? `${e.details.slice(0, 240)}…` : e.details}</p>`}<a class="btn" href="/e/${e.slug}">I’m coming</a></section>`)}
       <h2 class="big">Every week</h2>${weekly(s).map((w) => h`<div class="week-item"><p class="date">${[w.days, w.time].filter(Boolean).join(', ')}</p><h3>${w.name}</h3>${w.about && h`<p class="muted">${w.about}</p>`}</div>`)}`);
   });
+  /** What the church website (website/) shows from here. Everything in it is already public. */
+  app.get('/site.json', async (req, res) => {
+    const rows = await db.all('SELECT title,place,details,starts_at,slug FROM events WHERE listed=1 AND starts_at>? ORDER BY starts_at LIMIT 7', now()), base = `https://${req.get('host')}`;
+    res.set({ 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'public, max-age=60' }).json({
+      flyer: `${base}/flyer?v=${req.s.flyer_at}`, weekly: weekly(req.s),
+      events: rows.map((e) => ({ title: e.title, place: e.place, details: (e.details || '').slice(0, 200), at: e.starts_at, url: `${base}/e/${e.slug}` })),
+    });
+  });
   app.get('/flyer', async (req, res) => {
     const f = await db.get('SELECT image FROM flyer');
     if (!f) return res.redirect(302, '/f8/flyer.jpg'); // the one the app starts with

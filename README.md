@@ -111,3 +111,7 @@ Only people who agreed to messages receive them. Emails include a stop link. For
 ## Privacy (GDPR)
 
 Attending a church can reveal someone's religion, which GDPR treats as sensitive data. Before going live, write a privacy notice, decide how long you keep records, and check your legal basis with someone qualified. The app helps by asking new people for consent to messages and by letting admins view, correct and delete a person. Event replies are stored separately, so delete the event as well to remove those. SMS, email and hosting providers also process this data, so have a data processing agreement with each.
+
+## Church website
+
+`website/` is the public church website: plain files, published as its own Netlify project (`f8nation`). It reads the flyer, weekly meetings and listed events from the app at `/site.json`, so those are changed in F8Manage under **Church app** and **Events**.

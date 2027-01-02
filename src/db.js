@@ -27,7 +27,7 @@ const DEFAULTS = {
   site_area: 'Merksem, Antwerp',
   site_weekly: 'Bible Study | Every Wednesday | 19:00 – 20:30 | Digging into scripture together, midweek.\nPrayer Night | Every Friday | 19:00 | Coming together to pray for our church, our families and our city.\nFellowship Night | Every fortnight',
   site_youtube: 'f8church',
-  site_youtube_id: '',
+  site_youtube_id: 'UC5pAzSTR6sclwMzOxCARXAQ',
 };
 const INT8 = 20, NUMERIC = 1700;
 

@@ -262,6 +262,7 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   for (const u of ['/home', '/watch']) assert.match((await guest(u)).body, /href="\/login">F8Manage[^]*href="\/community\/devotionals"/);
   assert.match((await guest('/give')).body, /BE\d\d [^]*F8 Church/); const qr1 = (await guest('/give/qr?type=Tithe&amount=25')).bytes, qr2 = (await guest('/give/qr?type=Tithe&amount=26')).bytes; assert.ok(!qr1.equals(qr2)); assert.ok(qr1.includes('<svg'));
   await admin('/events/new', { title: 'Open night', starts: '2027-02-01T19:00', place: 'Hall', details: '', listed: '1' }); await admin('/events/new', { title: 'Team only', starts: '2027-02-01T19:00', place: 'Hall', details: '' });
+  const feed = JSON.parse((await guest('/site.json')).body); assert.deepEqual(feed.events.map((e) => e.title), ['Open night']); assert.deepEqual(Object.keys(feed.events[0]), ['title', 'place', 'details', 'at', 'url']); assert.equal(feed.weekly[0].name, 'Bible Study');
   const on = (await guest('/whats-on')).body; assert.match(on, /Open night/); assert.doesNotMatch(on, /Team only/); assert.match(on, /Bible Study/);
   assert.equal((await admin('/site/sermons', { title: 'T', speaker: 'S', day: '2026-12-01', link: 'https://evil.example/x' })).status, 400);
   await admin('/site/sermons', { title: 'New <sermon>', speaker: 'S', day: '2026-12-01', link: 'https://open.spotify.com/episode/6g2WNasYKAFbjoh3X7PJoF?si=1' }); assert.match((await guest('/watch')).body, /New &#60;sermon&#62;[^]*data-video="https:\/\/open\.spotify\.com\/embed\/episode\/6g2WNasYKAFbjoh3X7PJoF"/);
