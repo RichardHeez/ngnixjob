@@ -2,7 +2,7 @@ import { h, raw } from './lib.js';
 import { field, input, select, check, table } from './views.js';
 
 /** The row of links at the top of every community page. */
-export const areas = (req, current) => h`<nav class="tabs areas" aria-label="Community">${[['/community', 'Posts'], ['/community/groups', 'Groups'], ['/community/devotionals', 'Devotional'], ['/community/journal', 'My journal'], ['/community/prayer', 'Prayer'], req.me.person_id && ['/community/pledges', 'My pledges']].filter(Boolean)
+export const areas = (req, current) => h`<nav class="tabs areas" aria-label="Devotional and community">${[['/community/devotionals', 'Devotional'], ['/community/journal', 'My journal'], ['/community', 'Community'], ['/community/groups', 'Groups'], ['/community/prayer', 'Prayer'], req.me.person_id && ['/community/pledges', 'My pledges']].filter(Boolean)
   .map(([url, name]) => h`<a href="${url}"${name === current && raw(' aria-current="page"')}>${name}</a>`)}</nav>`;
 
 /** Prayer requests live inside the community, so members need their personal link. */
@@ -20,7 +20,7 @@ export function prayerPages(app, { db, viewer, page, go, need, text, int, limit,
     ${(own || req.me.admin) && !x.answered && h`<details><summary>Mark as answered</summary><form method="post" action="/community/prayer/${x.id}/answered">${field('What happened? (optional)', h`<textarea name="answer" rows="2" maxlength="1000"></textarea>`, x.shared ? 'Everyone in the church sees this.' : 'Only admins see this.')}<button>Save</button></form></details>`}</article>`; };
   app.get('/community/prayer', viewer, async (req, res) => {
     const answered = req.query.show === 'answered' ? 1 : 0, rows = await list(req.me, 'x.answered=? ORDER BY x.id DESC LIMIT 100', answered);
-    page(req, res, 'Prayer', h`<div class="feed"><h1>Community</h1>${areas(req, 'Prayer')}<nav class="tabs" aria-label="Prayer requests"><a href="/community/prayer"${!answered && raw(' aria-current="page"')}>Praying now</a><a href="/community/prayer?show=answered"${answered === 1 && raw(' aria-current="page"')}>Answered</a></nav>
+    page(req, res, 'Prayer', h`<div class="feed"><h1>Prayer</h1>${areas(req, 'Prayer')}<nav class="tabs" aria-label="Prayer requests"><a href="/community/prayer"${!answered && raw(' aria-current="page"')}>Praying now</a><a href="/community/prayer?show=answered"${answered === 1 && raw(' aria-current="page"')}>Answered</a></nav>
       ${!answered && h`<section><form method="post">${field('Ask for prayer', h`<textarea name="body" rows="3" maxlength="2000" required></textarea>`, 'Writing about someone else? Ask them before you share it with everyone.')}
         ${field('Who can see it', select('shared', [['', 'Only the church’s admins'], ['1', 'Everyone in the church community']]))}${check('anonymous', false, 'Hide my name from other members (admins still see it)')}<button>Send request</button></form></section>`}
       ${rows.map((x) => card(req, x))}${!rows.length && h`<p class="empty">${answered ? 'Answered prayers appear here.' : 'No open prayer requests.'}</p>`}</div>`);

@@ -28,8 +28,8 @@ export function normalIban(v) {
 }
 export const showIban = (s) => s.replace(/(.{4})(?=.)/g, '$1 ');
 
-/** Text of a European (EPC) payment QR code. The giver fills in the amount in their banking app. */
-export const paymentQr = (name, iban, ref) => ['BCD', '002', '1', 'SCT', '', name.slice(0, 70), iban, '', '', '', ref, ''].join('\n');
+/** Text of a European (EPC) payment QR code. Without an amount, the giver fills it in. */
+export const paymentQr = (name, iban, ref, amount = '') => ['BCD', '002', '1', 'SCT', '', name.slice(0, 70), iban, amount && `EUR${amount}`, '', '', ref, ''].join('\n');
 
 /** "1.234,56", "+1,234.56" and "50" all become cents. */
 export function parseCents(v) {

@@ -51,7 +51,8 @@ for (const [i, [name, duties]] of [['Usher', 'Welcome people at the door.\nHelp 
   const r = (await db.get('INSERT INTO church_roles(name,duties) VALUES(?,?) RETURNING id', name, duties)).id;
   for (const p of people.slice(i * 2, i * 2 + 2)) await db.run('INSERT INTO person_roles VALUES(?,?,?)', r, p.id, i ? '' : 'Main entrance');
 }
-await db.run('INSERT INTO events(slug,title,details,place,starts_at) VALUES(?,?,?,?,?)', 'demo-night', 'Night of worship', 'An evening of music and prayer.\nBring a friend.', 'Main hall', real + 9 * DAY);
+await db.run('INSERT INTO events(slug,title,details,place,starts_at,listed) VALUES(?,?,?,?,?,1)', 'demo-night', 'Night of worship', 'An evening of music and prayer.\nBring a friend.', 'Main hall', real + 9 * DAY);
+await db.run('INSERT INTO schedules(name,weekday,time,minutes) VALUES(?,?,?,?)', 'Sunday service', 0, '12:30', 135);
 await db.run('INSERT INTO schedules(name,weekday,time,minutes) VALUES(?,?,?,?)', 'Midweek prayer', 3, '18:30', 90);
 for (const [i, name, about, joining] of [[3, 'Young families', 'Playdates, advice and prayer for parents.', 1], [6, 'Running club', 'We run on Saturday mornings. All speeds welcome.', 1], [8, 'Marriage course', 'A closed group for couples on the course.', 2]]) {
   const g = (await db.get('INSERT INTO groups(name,about,joining,owner_id,head_id) VALUES(?,?,?,?,?) RETURNING id', name, about, joining, people[i].id, people[i].id)).id;

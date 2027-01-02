@@ -64,7 +64,7 @@ export function myPledges(app, { db, viewer, page, go, need, int, now }) {
   const member = (req, res, next) => (req.me.person_id ? next() : res.redirect(303, '/community'));
   app.get('/community/pledges', viewer, member, async (req, res) => {
     const rows = await db.all(`SELECT d.*, l.cents, (${GIVEN} AND person_id=?) AS given FROM drives d LEFT JOIN pledges l ON l.drive_id=d.id AND l.person_id=? WHERE d.closed=0 OR l.cents IS NOT NULL ORDER BY d.closed, d.id DESC`, req.me.person_id, req.me.person_id);
-    page(req, res, 'My pledges', h`<div class="feed"><h1>Community</h1>${areas(req, 'My pledges')}<p>Only you and the people who manage giving can see your pledges.</p>
+    page(req, res, 'My pledges', h`<div class="feed"><h1>My pledges</h1>${areas(req, 'My pledges')}<p>Only you and the people who manage giving can see your pledges.</p>
       ${rows.map((d) => h`<section><h2>${d.name}</h2>${d.details && h`<p class="pre">${d.details}</p>`}<p>${d.cents ? `You pledged ${money(req, d.cents)} and have given ${money(req, d.given)}.` : 'You haven’t pledged.'}${d.due && ` To be given by ${showDay(d.due)}.`}</p>
         ${d.closed ? h`<p class="muted">This is closed. Ask your church to change your pledge.</p>` : h`<form method="post" action="/community/pledges/${d.id}" class="row">${field(`My pledge (${req.s.currency})`, input('amount', plain(d.cents), 'inputmode="decimal" placeholder="100,00"'), d.cents ? 'Empty it to withdraw your pledge.' : 'A promise, not a payment.')}<button>Save</button></form>`}</section>`)}
       ${!rows.length && h`<p class="empty">Your church has no pledge drive at the moment.</p>`}</div>`);

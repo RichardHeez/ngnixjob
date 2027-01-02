@@ -254,6 +254,19 @@ test('web: setup, permissions, announcement, webhooks', async (t) => {
   const { key } = await db.get('SELECT key FROM media WHERE id=?', v1); assert.ok(core.files.m.has(`${key}/1`));
   await kofiPhone(`${runUrl}/delete`, {}); await core.tick(); assert.ok(![...core.files.m.keys()].some((k) => k.startsWith(key))); assert.equal(await db.get('SELECT 1 FROM media WHERE id=?', v1), undefined);
   await db.run('DELETE FROM groups WHERE name=?', 'Couples');
+  // The church app: open to everyone, and only admins change it.
+  const open = ['/', '/home', '/mission', '/watch', '/visit', '/give', '/whats-on'];
+  for (const u of open) assert.equal((await guest(u)).status, 200, u);
+  for (const u of ['/site', '/events', '/people', '/reports']) assert.equal((await guest(u)).to, '/login', u); assert.equal((await leader('/site')).status, 403); assert.equal((await guest('/site', { site_address: 'x' })).to, '/login');
+  await db.set('iban', 'BE68539007547034'); await db.set('iban_name', 'F8 Church');
+  for (const u of ['/home', '/watch']) assert.match((await guest(u)).body, /href="\/login">F8Manage[^]*href="\/community\/devotionals"/);
+  assert.match((await guest('/give')).body, /BE\d\d [^]*F8 Church/); const qr1 = (await guest('/give/qr?type=Tithe&amount=25')).bytes, qr2 = (await guest('/give/qr?type=Tithe&amount=26')).bytes; assert.ok(!qr1.equals(qr2)); assert.ok(qr1.includes('<svg'));
+  await admin('/events/new', { title: 'Open night', starts: '2027-02-01T19:00', place: 'Hall', details: '', listed: '1' }); await admin('/events/new', { title: 'Team only', starts: '2027-02-01T19:00', place: 'Hall', details: '' });
+  const on = (await guest('/whats-on')).body; assert.match(on, /Open night/); assert.doesNotMatch(on, /Team only/); assert.match(on, /Bible Study/);
+  assert.equal((await admin('/site/sermons', { title: 'T', speaker: 'S', day: '2026-12-01', link: 'https://evil.example/x' })).status, 400);
+  await admin('/site/sermons', { title: 'New <sermon>', speaker: 'S', day: '2026-12-01', link: 'https://open.spotify.com/episode/6g2WNasYKAFbjoh3X7PJoF?si=1' }); assert.match((await guest('/watch')).body, /New &#60;sermon&#62;[^]*data-video="https:\/\/open\.spotify\.com\/embed\/episode\/6g2WNasYKAFbjoh3X7PJoF"/);
+  const jpgUrl = `data:image/jpeg;base64,${JPG.toString('base64')}`; assert.equal((await admin('/site/flyer', { accent: '#111111', flyer: jpgUrl })).status, 400); assert.equal((await admin('/site/flyer', { accent: 'red;}', flyer: '' })).status, 400);
+  await admin('/site/flyer', { accent: '#55cc99', flyer: jpgUrl }); assert.ok((await guest('/flyer')).bytes.equals(JPG)); assert.match((await guest('/home')).body, /--main:#55cc99/);
   // Pledges: members see only their own, and gifts count towards them.
   const drv = (await treasurer('/giving/pledges', { name: 'Building fund', goal: '1000', details: '', due: '' })).to, drvId = drv.match(/\d+$/)[0];
   assert.equal((await treasurer('/giving/pledges', { name: 'building FUND' })).status, 400); assert.equal((await leader(drv)).status, 403);

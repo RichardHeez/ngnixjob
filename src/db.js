@@ -21,6 +21,13 @@ const DEFAULTS = {
   currency: 'EUR',
   iban: '',
   iban_name: '',
+  accent: '#ff5a36',
+  flyer_at: '0',
+  site_address: 'Maantjessteenweg 50, 2170 Merksem',
+  site_area: 'Merksem, Antwerp',
+  site_weekly: 'Bible Study | Every Wednesday | 19:00 – 20:30 | Digging into scripture together, midweek.\nPrayer Night | Every Friday | 19:00 | Coming together to pray for our church, our families and our city.\nFellowship Night | Every fortnight',
+  site_youtube: 'f8church',
+  site_youtube_id: '',
 };
 const INT8 = 20, NUMERIC = 1700;
 

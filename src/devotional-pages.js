@@ -10,7 +10,7 @@ const plus = (d, n) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 
 export const mondayOf = (d) => plus(d, -((new Date(d).getUTCDay() + 6) % 7));
 const weekText = (m) => `${dayText(m, { day: 'numeric', month: 'short' })} – ${dayText(plus(m, 6), { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
-/** The address that plays a YouTube or Vimeo link inside our page, or null for other sites. */
+/** The address that plays a YouTube, Vimeo or Spotify link inside our page, or null for other sites. */
 export function embedOf(link) {
   const u = URL.parse(link); if (!u) return null;
   const host = u.hostname.replace(/^(www|m|music)\./, ''), parts = u.pathname.split('/').filter(Boolean);
@@ -20,7 +20,8 @@ export function embedOf(link) {
   }
   // An unlisted Vimeo video has a second code in its address.
   if (host === 'vimeo.com' && /^\d+$/.test(parts[0] ?? '')) return `https://player.vimeo.com/video/${parts[0]}?autoplay=1${/^[a-f0-9]+$/.test(parts[1] ?? '') ? `&h=${parts[1]}` : ''}`;
-  return null;
+  const song = u.hostname === 'open.spotify.com' && u.pathname.match(/^(?:\/intl-\w+)?\/(episode|show|track|playlist|album)\/([A-Za-z0-9]{22})$/);
+  return song ? `https://open.spotify.com/embed/${song[1]}/${song[2]}` : null;
 }
 /** Nothing is fetched from the video site until someone presses play. */
 export const video = (link, label) => { const src = embedOf(link); return h`<p class="video"><a class="btn" href="${link}" target="_blank" rel="noopener noreferrer"${src && h` data-video="${src}"`}>${label}</a></p>`; };
@@ -67,7 +68,7 @@ export function devotionalPages(app, { db, core, viewer, page, go, need, text, i
         <form method="post" action="${url}/talk">${field(d.question ? 'Share your answer or a thought' : 'Share a thought', h`<textarea name="body" rows="2" required maxlength="2000"></textarea>`)}<button>Share</button></form></section>
       ${req.me.admin && h`<section><div class="actions"><a class="btn quiet" href="/messages/new?devotional=${d.id}">Announce it</a></div><details><summary>Edit devotional</summary>${form(d)}<form method="post" action="${url}/delete" data-confirm="Delete this devotional and its discussion? Journal entries are kept."><button class="link danger">Delete devotional</button></form></details></section>`}`;
   };
-  const frame = (req, current, body) => h`<div class="feed"><h1>Community</h1>${areas(req, current)}${body}</div>`;
+  const frame = (req, current, body) => h`<div class="feed"><h1>${current}</h1>${areas(req, current)}${body}</div>`;
   app.get('/community/devotionals', viewer, async (req, res) => {
     const t = today(req), d = await db.get('SELECT * FROM devotionals WHERE day=? ORDER BY id LIMIT 1', t);
     const weeks = await db.all('SELECT * FROM weeks WHERE monday<? ORDER BY monday DESC LIMIT 30', mondayOf(t));

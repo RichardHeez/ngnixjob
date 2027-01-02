@@ -26,7 +26,7 @@ export async function react(db, t, col, id, me, emoji) {
 
 /** Groups and communities that members start, find and join themselves. */
 export function socialPages(app, { db, core, viewer, page, go, need, text, int, limit, who, now, background }) {
-  const frame = (req, body) => h`<div class="feed"><h1>Community</h1>${areas(req, 'Groups')}${body}</div>`;
+  const frame = (req, body) => h`<div class="feed"><h1>Groups</h1>${areas(req, 'Groups')}${body}</div>`;
   const people = (n) => `${n} ${n === 1 ? 'member' : 'members'}`, label = (g) => (g.joining === 1 ? 'Community' : 'Group');
   const N = '(SELECT count(*) FROM group_members WHERE group_id=g.id) AS n';
   const form = (g, button, action) => h`<form method="post" action="${action}" class="narrow">${field('Name', input('name', g.name, 'required maxlength="80"'))}${field('What is it about?', h`<textarea name="about" rows="2" maxlength="500">${raw('\n')}${g.about}</textarea>`)}

@@ -106,3 +106,23 @@ $$('a[data-video]', (a) => a.addEventListener('click', (e) => {
   Object.assign(f, { title: a.textContent, allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin', src: a.dataset.video });
   a.replaceWith(f);
 }));
+
+// The payment code follows the amount and the kind of gift.
+$$('[data-give]', (f) => { let wait; f.addEventListener('submit', (e) => e.preventDefault()); f.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(() => {
+  const type = f.elements.type.value, n = Number(f.elements.amount.value), ok = n >= 0.01 && n < 1e6;
+  document.querySelector('.pay img').src = `/give/qr?${new URLSearchParams({ type, amount: ok ? n.toFixed(2) : '' })}`;
+  document.querySelector('[data-amount]').textContent = ok ? `€${n.toFixed(2)}` : 'Not set'; document.querySelector('[data-type]').textContent = type;
+}, 250); }); });
+// A new flyer is made smaller, and its strongest colour is suggested for the app.
+$$('[data-flyer]', (i) => i.addEventListener('change', async () => {
+  const form = i.form, note = form.querySelector('[data-flyer-note]'); if (!i.files[0]) return;
+  form.elements.flyer.value = '';
+  try {
+    const img = await createImageBitmap(i.files[0]), d = shrink(img, img.width, img.height, 64).getContext('2d'), px = d.getImageData(0, 0, d.canvas.width, d.canvas.height).data, n = {};
+    form.elements.flyer.value = shrink(img, img.width, img.height, 1200).toDataURL('image/jpeg', 0.85);
+    for (let p = 0; p < px.length; p += 4) { const c = [px[p], px[p + 1], px[p + 2]], hi = Math.max(...c), s = hi - Math.min(...c); if (s > 60) { const k = c.map((x) => Math.round(x / 24) * 24).join(); n[k] = (n[k] ?? 0) + s; } }
+    let c = Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0].split(',').map(Number);
+    if (c) { while ((0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255 < 0.5) c = c.map((x) => x + (255 - x) * 0.12 + 1); form.elements.accent.value = `#${c.map((x) => Math.min(255, Math.round(x)).toString(16).padStart(2, '0')).join('')}`; }
+    note.textContent = 'Flyer ready. Check the colour, then save.';
+  } catch { note.textContent = 'This picture can’t be opened. Try another one.'; i.value = ''; }
+}));

@@ -11,6 +11,7 @@ import { normalIban, showIban } from './giving.js';
 import { MONTHS, birthdayOf, parseBirthday, monthFirst, showBirthday, upcoming } from './birthdays.js';
 import { givingPages } from './giving-pages.js';
 import { reportPages } from './report-pages.js';
+import { sitePages } from './site-pages.js';
 import { communityPages } from './community-pages.js';
 import { groupPages, ids } from './group-pages.js';
 import { APP, adminPage, publicPage, field, input, select, check, table, filePicker, attendanceChart } from './views.js';
@@ -29,7 +30,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(async (req, res, next) => {
-    res.set({ 'Content-Security-Policy': "default-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+    res.set({ 'Content-Security-Policy': "default-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
     next();
   });
@@ -83,9 +84,9 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
     let flash = ''; try { flash = decodeURIComponent(req.cookies.flash ?? ''); } catch { /* ignore a damaged cookie */ }
     if (flash) res.clearCookie('flash');
     const missing = CHANNELS.filter(([c]) => !core.senders[c]).map(([, n]) => n).join(', ');
-    res.send(String(adminPage({ title, church: req.s.church_name, user: req.user ?? { role: 'member' }, path: req.path, flash, testMode: missing }, body)));
+    res.send(String(adminPage({ title, church: req.s.church_name, accent: req.s.accent, user: req.user ?? { role: 'member' }, path: req.path, flash, testMode: missing }, body)));
   };
-  const pub = (req, res, title, body, head) => res.send(String(publicPage({ title, church: req.s.church_name, head }, body)));
+  const pub = (req, res, title, body, head) => res.send(String(publicPage({ title, church: req.s.church_name, accent: req.s.accent, head }, body)));
   const anyUser = () => db.get('SELECT 1 FROM users LIMIT 1');
   const staff = async (req, res, next) => (req.user ? next() : res.redirect(303, await anyUser() ? '/login' : '/setup'));
   const HOME = { admin: '/', treasurer: '/giving', leader: '/followups' };
@@ -259,6 +260,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
 
   // ---------- Dashboard ----------
   const TOTAL = '(SELECT coalesce(sum(1+guests),0) FROM attendance WHERE service_id=s.id)';
+  sitePages(app, { db, page, go, need, text, when, now, admin, anyUser });
   app.get('/', admin, async (req, res) => {
     const past = (await db.all(`SELECT s.*, ${TOTAL} total, (SELECT count(*) FROM attendance WHERE service_id=s.id AND first_time=1) firsts
       FROM services s WHERE cancelled=0 AND starts_at<=? ORDER BY starts_at DESC LIMIT 12`, now())).reverse()
@@ -506,7 +508,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   // ---------- Events ----------
   const readEvent = (req) => [need(text(req.body.title, 120), 'Enter a title.'), text(req.body.details, 3000), text(req.body.place, 150), need(parseLocal(req.body.starts, req.s.timezone), 'Choose a date and time.')];
   const eventForm = (req, e) => h`<form method="post" class="narrow">${field('Title', input('title', e.title, 'required maxlength="120"'))}${field('Starts', input('starts', e.starts_at ? wallInput(req, e.starts_at) : '', 'type="datetime-local" required'))}${field('Place', input('place', e.place))}${field('Details', h`<textarea name="details" rows="5">${e.details}</textarea>`)}
-    ${check('checkin', e.minutes, 'Open check-in at this event')}${field('How long check-in stays open, in minutes', input('minutes', e.minutes ?? 180, 'type="number" min="15" max="1440"'), 'Counted from the start. People use the same general QR code.')}<button>Save event</button></form>`;
+    ${check('checkin', e.minutes, 'Open check-in at this event')}${field('How long check-in stays open, in minutes', input('minutes', e.minutes ?? 180, 'type="number" min="15" max="1440"'), 'Counted from the start. People use the same general QR code.')}${check('listed', e.listed ?? 1, 'Show in the church app')}<button>Save event</button></form>`;
   /** Adds, moves or removes the check-in that belongs to an event. */
   const eventCheckin = async (req, id, [title, , , starts]) => {
     if (req.body.checkin === '1') return db.run(`INSERT INTO services(event_id,name,starts_at,ends_at) VALUES(?,?,?,?) ON CONFLICT(event_id) DO UPDATE
@@ -521,7 +523,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
   app.get('/events/new', admin, async (req, res) => page(req, res, 'Add event', h`<h1>Add event</h1>${eventForm(req, { title: '', place: '', details: '' })}`));
   app.post('/events/new', admin, async (req, res) => {
     const e = readEvent(req), slug = `${e[0].toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event'}-${token(3).toLowerCase()}`;
-    const id = await db.tx(async () => { const made = await db.get('INSERT INTO events(title,details,place,starts_at,slug) VALUES(?,?,?,?,?) RETURNING id', ...e, slug); await eventCheckin(req, made.id, e); return made.id; });
+    const id = await db.tx(async () => { const made = await db.get('INSERT INTO events(title,details,place,starts_at,slug,listed) VALUES(?,?,?,?,?,?) RETURNING id', ...e, slug, req.body.listed === '1' ? 1 : 0); await eventCheckin(req, made.id, e); return made.id; });
     go(res, `/events/${id}`, 'Event saved. Share it below.');
   });
   app.get('/events/:id', admin, one('events'), async (req, res) => {
@@ -533,7 +535,7 @@ export function makeApp(db, core, { trustProxy = 0, background = (p) => { p.catc
       <div class="cols"><section><h2>Details</h2>${eventForm(req, e)}<form method="post" action="/events/${e.id}/delete" data-confirm="Delete this event and its replies?"><button class="link danger">Delete event</button></form></section>
       <section><h2>${rs.reduce((n, r) => n + 1 + r.guests, 0)} coming</h2>${table(['Name', 'Phone', 'Guests'], rs.map((r) => [r.name, r.phone, r.guests]), 'No replies yet.')}</section></div>`);
   });
-  app.post('/events/:id', admin, one('events'), async (req, res) => { const e = readEvent(req); await db.tx(async () => { await db.run('UPDATE events SET title=?,details=?,place=?,starts_at=? WHERE id=?', ...e, req.row.id); await eventCheckin(req, req.row.id, e); }); go(res, `/events/${req.row.id}`, 'Saved.'); });
+  app.post('/events/:id', admin, one('events'), async (req, res) => { const e = readEvent(req); await db.tx(async () => { await db.run('UPDATE events SET title=?,details=?,place=?,starts_at=?,listed=? WHERE id=?', ...e, req.body.listed === '1' ? 1 : 0, req.row.id); await eventCheckin(req, req.row.id, e); }); go(res, `/events/${req.row.id}`, 'Saved.'); });
   app.post('/events/:id/delete', admin, one('events'), async (req, res) => { await db.tx(async () => { await eventCheckin({ body: {} }, req.row.id, []); await db.run('DELETE FROM events WHERE id=?', req.row.id); }); go(res, '/events', 'Event deleted.'); });
   const bySlug = async (req, res, next) => { req.row = await db.get('SELECT * FROM events WHERE slug=?', req.params.slug); req.row ? next() : res.status(404).send('This event is no longer available.'); };
   app.get('/e/:slug', bySlug, async (req, res) => {
